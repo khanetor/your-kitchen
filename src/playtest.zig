@@ -65,7 +65,7 @@ fn move(step: *s.Step, frame: usize) void {
             tap(dialAt(v.setting))
         else
             .{ .released = true, .pos = dialAt(v.setting) }, dt),
-        .juice => |v| step.update(if (v.last) |last| drag(last.add(.init(0, 1))) else tap(v.handle()), dt),
+        .juice => |v| step.update(if (v.grab != null) drag(v.handle().add(.init(0, 1))) else tap(v.handle()), dt),
         .plate => |v| {
             const item = v.items[v.i];
             const at = s.center.add(.init(item.x, item.y));
@@ -222,4 +222,39 @@ test "slamming the slow juicer scores poorly but still finishes" {
         step.update(if (frame % 6 == 0) tap(at) else drag(at), dt);
     }
     try expect(step.score() != null and step.score().? < 0.6);
+}
+
+test "a steady press earns full marks even when a small touchscreen rounds the position" {
+    // Game units per pixel: a large monitor, then a phone 320 pixels wide.
+    for ([_]f32{ 0.5, 4 }) |pixel| {
+        var step = s.Step{ .juice = .{ .fruit = .orange, .color = .orange, .count = 1 } };
+        step.update(tap(s.Juice.top), dt);
+        for (0..95) |frame| {
+            const y = s.Juice.travel * @as(f32, @floatFromInt(frame)) / 90;
+            step.update(drag(s.Juice.top.add(.init(0, @floor(y / pixel) * pixel))), dt);
+        }
+        try std.testing.expectEqual(@as(?f32, 1), step.score());
+    }
+}
+
+test "wiggling the juicer handle is not a full press" {
+    var step = s.Step{ .juice = .{ .fruit = .orange, .color = .orange } };
+    step.update(tap(s.Juice.top), dt);
+    for (0..300) |frame| {
+        const y: f32 = if (frame % 60 < 30) 30 else 0;
+        step.update(drag(s.Juice.top.add(.init(0, y))), dt);
+    }
+    try expect(step.juice.done == 0 and step.juice.depth < 0.4);
+}
+
+test "dial and juicer use the position where the finger lifts" {
+    var bake = s.Step{ .bake = .{ .look = .oven, .food = .fillet, .setting = 200 } };
+    bake.update(tap(dialAt(190)), dt);
+    bake.update(.{ .released = true, .pos = dialAt(200) }, dt);
+    try expect(bake.bake.on);
+
+    var juice = s.Step{ .juice = .{ .fruit = .orange, .color = .orange } };
+    juice.update(tap(s.Juice.top), dt);
+    juice.update(.{ .released = true, .pos = s.Juice.top.add(.init(0, s.Juice.travel / 2.0)) }, dt);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), juice.juice.depth, 0.001);
 }

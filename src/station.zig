@@ -29,7 +29,7 @@ pub fn hint(step: s.Step) [:0]const u8 {
         .skim => "Hold and sweep up foam. Drag to the discard bowl when full.",
         .blend => "Hold to blend; release to cool before the motor hits the red.",
         .bake => |v| if (v.on) "Tap to take it out when the needle is in the green." else "Turn the dial to the green mark, then let go.",
-        .juice => "Hold the handle and press down slowly. Rushing clogs the juicer.",
+        .juice => "Hold the handle and press down slowly. Rushing costs points.",
         .plate => "Drag each ingredient from the tray onto the marked spot.",
     };
 }

@@ -592,10 +592,8 @@ pub const Bake = struct {
         if (!self.on) {
             if (in.pressed and in.pos.distance(knob) < 130) self.held = true;
             if (!self.held) return;
-            if (in.down) {
-                self.dial = self.read(in.pos);
-                return;
-            }
+            self.dial = self.read(in.pos);
+            if (in.down) return;
             self.held = false;
             self.on = self.dial == self.setting;
             return;
@@ -625,12 +623,13 @@ pub const Juice = struct {
     depth: f32 = 0,
     speed: f32 = 0,
     clean: f32 = 0,
-    last: ?V = null,
+    /// Pointer height that matches an unpressed handle.
+    grab: ?f32 = null,
     score: ?f32 = null,
 
     pub const top: V = .{ .x = 640, .y = 166 };
     pub const travel = 90;
-    /// Chute lengths per second before the juicer starts to clog.
+    /// Chute lengths per second before a press counts as rushed.
     pub const fast = 0.8;
 
     pub fn handle(self: Juice) V {
@@ -639,19 +638,20 @@ pub const Juice = struct {
 
     pub fn update(self: *Juice, in: Input, dt: f32) void {
         if (self.score != null) return;
-        if (in.pressed and in.pos.distance(self.handle()) < 90) self.last = in.pos;
-        if (!in.down) self.last = null;
-        const moved = if (self.last) |last| std.math.clamp((in.pos.y - last.y) / travel, 0, 1 - self.depth) else 0;
-        if (self.last != null) self.last = in.pos;
+        if (in.pressed and in.pos.distance(self.handle()) < 90) self.grab = in.pos.y - travel * self.depth;
+        const before = self.depth;
+        if (self.grab) |grab| self.depth = std.math.clamp((in.pos.y - grab) / travel, before, 1);
+        if (!in.down) self.grab = null;
 
-        self.speed += (moved / dt - self.speed) * (1 - @exp(-10 * dt));
-        self.depth += moved;
+        const moved = self.depth - before;
+        // Averaged over about a quarter second: small touchscreens move in whole-pixel jumps.
+        self.speed += (moved / dt - self.speed) * (1 - @exp(-4 * dt));
         if (self.speed < fast) self.clean += moved;
         if (self.depth < 1) return;
 
         fx.burst(center.add(.{ .x = -145, .y = 95 }), self.color, 12);
         self.depth = 0;
-        self.last = null;
+        self.grab = null;
         self.done += 1;
         if (self.done == self.count) self.score = @min(1, 1.15 * self.clean / @as(f32, @floatFromInt(self.count)));
     }

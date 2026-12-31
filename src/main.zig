@@ -28,6 +28,7 @@ var best: [book.len]u8 = @splat(0);
 var page: usize = 0;
 var country_filter: usize = 0;
 var kind_filter: usize = 0;
+var was_down = false;
 var picked: ?kit.Tool = null;
 var wrong: ?kit.Tool = null;
 var wait: f32 = 0;
@@ -93,11 +94,14 @@ fn frame() callconv(.c) void {
 }
 
 fn readInput(offset: V, zoom: f32) s.Input {
+    // raylib's own pressed and released also fire for a second finger while the first is still down.
+    const down = rl.isMouseButtonDown(.left);
+    defer was_down = down;
     return .{
         .pos = rl.getMousePosition().subtract(offset).scale(1 / zoom),
-        .down = rl.isMouseButtonDown(.left),
-        .pressed = rl.isMouseButtonPressed(.left),
-        .released = rl.isMouseButtonReleased(.left),
+        .down = down,
+        .pressed = down and !was_down,
+        .released = !down and was_down,
     };
 }
 
@@ -238,7 +242,8 @@ fn bench() void {
 fn drawKitchen(in: s.Input) void {
     const recipe = book[chosen];
     bench();
-    if (screen == .ready) drawShelf(in) else station.draw(step, in, screen == .cooking);
+    const choosing = screen == .ready;
+    if (choosing) drawShelf(in) else station.draw(step, in, screen == .cooking);
     fx.draw();
     ui.middle(recipe.title, 640, 11, 28, ui.teal);
     ui.middle(recipe.steps[course].title, 640, 43, 46, ui.ink);
@@ -255,7 +260,7 @@ fn drawKitchen(in: s.Input) void {
         ui.middle(station.hint(step), 640, 642, 30, ui.ink);
         return;
     }
-    if (screen == .ready) return;
+    if (choosing) return;
 
     const score = step.score().?;
     ui.middle(ui.format(&buf, "{s}   ·   {d}%", .{ if (score >= 0.9) "Great work!" else if (score >= 0.6) "Nicely done!" else "Room to improve!", percent(score) }), 640, 609, 27, ui.ink);
@@ -287,7 +292,7 @@ fn drawShelf(in: s.Input) void {
     ui.middle(station.hint(step), 640, 664, 26, ui.muted);
 
     if (in.pressed) picked = hover;
-    if (rl.isKeyPressed(.enter)) screen = .cooking;
+    if (rl.isKeyPressed(.enter) and !in.down) screen = .cooking;
     if (!in.released) return;
     defer picked = null;
     if (hover == null or hover != picked) return;

@@ -348,8 +348,7 @@ pub fn blender(liquid: ?C, light: C) void {
 
 /// Drawn around the middle of the station, so the handle lines up with `Juice.handle`.
 pub fn slowJuicer(juice: ?s.Juice) void {
-    const depth = if (juice) |j| j.depth else 0;
-    const top = s.Juice.top.y - s.center.y + s.Juice.travel * depth;
+    const top = (if (juice) |j| j.handle() else s.Juice.top).y - s.center.y;
     box(-38, -75, 76, 80, 0.2, rgb(0xcfeae4));
     if (juice) |j| {
         if (j.done < j.count) j.fruit.draw(.init(0, top + 137), 0.72, 0, 1);
