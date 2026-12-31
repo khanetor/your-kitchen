@@ -60,12 +60,12 @@ fn now() f32 {
 }
 
 fn progress(label: [:0]const u8, value: f32, color: C) void {
-    ui.title(label, c.x, 549, 24, ui.white);
+    ui.title(label, c.x, 546, 28, ui.white);
     ui.bar(.init(445, 581, 390, 15), value, color);
 }
 
 fn gauge(label: [:0]const u8, value: f32, zone: f32, half: f32) void {
-    ui.title(label, c.x, 549, 24, ui.white);
+    ui.title(label, c.x, 546, 28, ui.white);
     ui.meter(.init(445, 581, 390, 15), @min(value, 1), zone, half);
 }
 
@@ -95,10 +95,11 @@ fn shade(x: f32, y: f32, w: f32, h: f32) void {
 fn onCooktop(kind: kit.Tool, w: f32, surface: C, flame: f32) void {
     place(c, 1, kit.cooktop, .{});
     const base: f32 = if (kind == .pan or kind == .grill_pan) 22 else 42;
+    const t = now();
     for (0..17) |i| {
         const f: f32 = @floatFromInt(i);
         const angle = 0.25 + f * 0.165;
-        const size = flame * (0.75 + 0.25 * @sin(now() * 14 + f * 2.3));
+        const size = flame * (0.75 + 0.25 * @sin(t * 14 + f * 2.3));
         if (size < 0.05) continue;
         const x = c.x + @cos(angle) * (w + 9);
         const y = c.y + base + 9 + @sin(angle) * w * s.Stir.squash;
@@ -143,7 +144,7 @@ fn chop(v: s.Chop, input: s.Input, active: bool) void {
             line(a.x, a.y, b.x, b.y, 6, art.ink);
         } else if (cut == v.done) {
             for (0..11) |j| {
-                const t = @as(f32, @floatFromInt(j)) / 11;
+                const t = @as(f32, @floatFromInt(j)) * 0.095;
                 const a = v.guide(cut, t);
                 const b = v.guide(cut, t + 0.05);
                 art.outlined(3, line, .{ a.x, a.y, b.x, b.y, 6, if (t <= v.travel) ui.green else ui.white });
@@ -260,9 +261,10 @@ fn stir(v: s.Stir, active: bool) void {
 }
 
 fn bubbles(p: V, width: f32, n: usize, color: C) void {
+    const t = now();
     for (0..n) |i| {
         const f: f32 = @floatFromInt(i);
-        const phase = @mod(now() * (0.64 + @mod(f, 5) * 0.17) + f * 0.51, 1);
+        const phase = @mod(t * (0.64 + @mod(f, 5) * 0.17) + f * 0.51, 1);
         const r = width * @sqrt(f / @as(f32, @floatFromInt(n))) * 0.85;
         const at = p.add(.init(@cos(f * 2.4) * r, @sin(f * 2.4) * r * 0.6));
         const size = 4 + phase * 11;
@@ -331,7 +333,7 @@ fn coat(v: s.Coat) void {
     art.outlined(edge, oval, .{ s.Coat.rest.x, s.Coat.rest.y, 118, 50, rgb(0xb06a35) });
     v.food.draw(v.pos, 1, -7, 0.25);
     if (v.held) hold(.tongs, v.pos, 35, .white);
-    ui.tag(v.food.name(), v.pos.x, v.pos.y + @as(f32, if (v.pos.y > 440) -98 else 56), 25, ui.teal);
+    ui.tag(v.food.name(), v.pos.x, v.pos.y + @as(f32, if (v.pos.y > 440) -106 else 56), 30, ui.teal);
     ui.bold("COATED", 897, 494, 25, ui.white);
     ui.bar(.init(897, 532, 223, 16), v.cover, ui.green);
 }
@@ -340,8 +342,9 @@ fn brush(v: s.Brush, input: s.Input, active: bool) void {
     board(720, 312);
     v.food.draw(c, 2.9, 0, 0.15);
     for (v.wet, 0..) |wet, i| {
-        const p = s.Brush.cell(i);
-        if (wet) line(p.x - 20, p.y, p.x + 20, p.y, 58, v.glaze);
+        // Pulled in a little so the glaze stays on the food.
+        const p = s.Brush.cell(i).subtract(c).multiply(.init(0.9, 0.84)).add(c);
+        if (wet) line(p.x - 18, p.y, p.x + 18, p.y, 50, v.glaze);
     }
     for (v.wet, 0..) |wet, i| {
         const p = s.Brush.cell(i);
@@ -541,7 +544,7 @@ pub fn served(v: s.Plate) void {
 fn shoppingList(v: s.Plate) void {
     const r = ui.R.init(24, 172, 318, 66 + @as(f32, @floatFromInt(v.items.len)) * 38);
     ui.panel(r, ui.paper);
-    ui.middle("Ingredients", r.x + r.width / 2, r.y + 14, 28, ui.ink);
+    ui.middle("Ingredients", r.x + r.width / 2, r.y + 13, 30, ui.muted);
     for (v.items, 0..) |item, i| {
         const y = r.y + 48 + @as(f32, @floatFromInt(i)) * 38;
         if (i == v.i) box(r.x + 14, y - 2, r.width - 28, 35, 0.4, ui.gold);
@@ -549,7 +552,8 @@ fn shoppingList(v: s.Plate) void {
             path(&.{ .init(r.x + 25, y + 16), .init(r.x + 31, y + 23) }, 6, rgb(0x3f8f12));
             path(&.{ .init(r.x + 31, y + 23), .init(r.x + 43, y + 8) }, 6, rgb(0x3f8f12));
         } else dot(r.x + 34, y + 16, 6, if (i == v.i) ui.red else ui.muted);
-        ui.text(item.food.name(), r.x + 54, y + 4, 24, if (i < v.i) ui.muted else ui.ink);
+        const name = item.food.name();
+        ui.text(name, r.x + 54, y + 1, @min(30, 30 * 246 / ui.width(name, 30)), if (i < v.i) ui.muted else ui.ink);
     }
 }
 
@@ -571,7 +575,9 @@ fn plating(v: s.Plate) void {
     oval(tray.x, tray.y, 128, 80, rgb(0xc98242));
     oval(tray.x, tray.y + 2, 110, 66, rgb(0xb06a35));
     item.food.draw(v.pos, @min(1.25, item.scale), item.turn, 1);
-    ui.tag(item.food.name(), std.math.clamp(v.pos.x, 150, 1130), v.pos.y + @as(f32, if (v.vessel == .glass and v.i == 0) 108 else 92), 28, ui.teal);
+    const below: f32 = if (v.vessel == .glass and v.i == 0) 108 else 90;
+    const y = if (v.pos.y + below > 545) v.pos.y - below - 44 else v.pos.y + below;
+    ui.tag(item.food.name(), std.math.clamp(v.pos.x, 180, 1100), std.math.clamp(y, 134, 545), 35, ui.teal);
     var buf: [48]u8 = undefined;
     progress(ui.format(&buf, "{d} / {d} on the dish", .{ v.i, v.items.len }), @as(f32, @floatFromInt(v.i)) / @as(f32, @floatFromInt(v.items.len)), ui.green);
 }

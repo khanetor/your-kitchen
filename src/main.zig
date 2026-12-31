@@ -29,6 +29,8 @@ var page: usize = 0;
 var country_filter: usize = 0;
 var kind_filter: usize = 0;
 var was_down = false;
+var last_zoom: f32 = 0;
+var muted = false;
 var picked: ?kit.Tool = null;
 var wrong: ?kit.Tool = null;
 var wait: f32 = 0;
@@ -69,9 +71,12 @@ fn frame() callconv(.c) void {
     if (is_web) fitCanvas();
     const w: f32 = @floatFromInt(rl.getScreenWidth());
     const h: f32 = @floatFromInt(rl.getScreenHeight());
-    if (w <= 0 or h <= 0) return;
+    if (w < 64 or h < 64) return;
     const zoom = @min(w / width, h / height);
     const offset = V.init((w - width * zoom) / 2, (h - height * zoom) / 2);
+    // After a resize or a turn of the phone the old touch position means somewhere else.
+    if (zoom != last_zoom) muted = true;
+    last_zoom = zoom;
     const input = readInput(offset, zoom);
     const dt = std.math.clamp(rl.getFrameTime(), 0.0001, 0.05);
     if (screen != .book and rl.isKeyPressed(.escape)) screen = .book;
@@ -105,13 +110,15 @@ fn frame() callconv(.c) void {
 
 fn readInput(offset: V, zoom: f32) s.Input {
     // raylib's own pressed and released also fire for a second finger while the first is still down.
-    const down = rl.isMouseButtonDown(.left);
+    const touching = rl.isMouseButtonDown(.left);
+    if (!touching) muted = false;
+    const down = touching and !muted;
     defer was_down = down;
     return .{
         .pos = rl.getMousePosition().subtract(offset).scale(1 / zoom),
         .down = down,
         .pressed = down and !was_down,
-        .released = !down and was_down,
+        .released = !down and was_down and !muted,
     };
 }
 
@@ -240,10 +247,11 @@ fn bench() void {
 fn drawKitchen(in: s.Input) void {
     const recipe = book[chosen];
     const choosing = screen == .ready;
-    if (!choosing) bench() else kit.shelf(kit.Tool.at(in.pos), if (wrong != null) kit.needed(step) else null);
+    const hover = kit.Tool.at(in.pos);
+    if (!choosing) bench() else kit.shelf(hover, if (wrong != null) kit.needed(step) else null);
     ui.header();
     ui.footer();
-    if (choosing) drawShelf(in) else station.draw(step, in, screen == .cooking);
+    if (choosing) drawShelf(in, hover) else station.draw(step, in, screen == .cooking);
     fx.draw();
     ui.title(recipe.title, 640, 9, 29, ui.gold);
     ui.title(recipe.steps[course].title, 640, 42, 48, ui.white);
@@ -279,9 +287,8 @@ fn drawKitchen(in: s.Input) void {
 }
 
 /// Every step starts by picking the right tool. It is used on release, so the tap never reaches the step.
-fn drawShelf(in: s.Input) void {
+fn drawShelf(in: s.Input, hover: ?kit.Tool) void {
     const tool = kit.needed(step);
-    const hover = kit.Tool.at(in.pos);
 
     var buf: [80]u8 = undefined;
     const message = if (wrong) |other|

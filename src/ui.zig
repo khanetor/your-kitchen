@@ -5,9 +5,9 @@ const art = @import("art.zig");
 const rgb = art.rgb;
 const box = art.box;
 const flat = art.flat;
-pub const V = art.V;
+const V = art.V;
 pub const R = rl.Rectangle;
-pub const C = art.C;
+const C = art.C;
 
 pub const ink = rgb(0x4a2413);
 pub const muted = rgb(0x84583a);

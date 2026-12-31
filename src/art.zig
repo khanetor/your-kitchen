@@ -146,7 +146,9 @@ pub fn line(x: f32, y: f32, a: f32, b: f32, weight: f32, color: C) void {
 pub fn path(through: []const V, weight: f32, color: C) void {
     if (outline != null and color.a < 255) return;
     const half = weight / 2 + grow();
-    const steps: usize = if (through.len == 2) 1 else 6;
+    // Thumbnails on the recipe cards get by with fewer corners.
+    const small = scales[depth] < 0.5;
+    const steps: usize = if (through.len == 2) 1 else if (small) 3 else 6;
     var edge: [2]V = undefined;
     const lit: Light = .{ .color = if (outline) |o| o.color else color, .top = 0, .height = 1, .amount = 0 };
     gl.rlBegin(gl.rl_triangles);
@@ -163,11 +165,12 @@ pub fn path(through: []const V, weight: f32, color: C) void {
     gl.rlEnd();
     for ([_]V{ through[0], through[through.len - 1] }) |end| {
         var points: [12]V = undefined;
-        for (&points, 0..) |*p, i| {
-            const angle = @as(f32, @floatFromInt(i)) * std.math.tau / 12.0;
+        const n: usize = if (small) 6 else 12;
+        for (points[0..n], 0..) |*p, i| {
+            const angle = @as(f32, @floatFromInt(i)) * std.math.tau / @as(f32, @floatFromInt(n));
             p.* = end.add(.init(@cos(angle) * half, @sin(angle) * half));
         }
-        fill(&points, end, color, 0);
+        fill(points[0..n], end, color, 0);
     }
 }
 

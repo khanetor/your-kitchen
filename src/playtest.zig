@@ -258,3 +258,21 @@ test "dial and juicer use the position where the finger lifts" {
     juice.update(.{ .released = true, .pos = s.Juice.top.add(.init(0, s.Juice.travel / 2.0)) }, dt);
     try std.testing.expectApproxEqAbs(@as(f32, 0.5), juice.juice.depth, 0.001);
 }
+
+test "food can be tapped and picked up by its visible edge" {
+    var fry = s.Step{ .fry = .{ .look = .pan, .food = .omelet, .count = 1 } };
+    while (fry.fry.pieces[0].cook < 0.9) fry.update(.{}, dt);
+    fry.update(tap(s.center.add(.init(150, 0))), dt);
+    try std.testing.expectEqual(@as(?f32, 1), fry.score());
+
+    var plate = s.Step{ .plate = .{ .vessel = .plate, .items = &.{.{ .food = .baguette }} } };
+    plate.update(tap(s.Plate.tray.add(.init(-140, 0))), dt);
+    try expect(plate.plate.held);
+}
+
+test "a cut counts once the knife is through the food" {
+    var step = s.Step{ .chop = .{ .food = .salmon, .cuts = 1 } };
+    step.update(tap(step.chop.guide(0, 0.05)), dt);
+    step.update(drag(step.chop.guide(0, 0.94)), dt);
+    try std.testing.expectEqual(@as(?f32, 1), step.score());
+}

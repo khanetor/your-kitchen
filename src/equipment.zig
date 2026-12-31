@@ -59,9 +59,9 @@ pub const Tool = enum {
             .air_fryer => "Air Fryer",
             .blender => "Blender",
             .slow_juicer => "Slow Juicer",
-            .jug => "Measuring Jug",
-            .bowl => "Mixing Bowl",
-            .plate => "Serving Plate",
+            .jug => "Jug",
+            .bowl => "Bowl",
+            .plate => "Plate",
         };
     }
 
@@ -159,7 +159,7 @@ pub fn shelf(hover: ?Tool, hint: ?Tool) void {
             .knife, .spoon, .spatula, .whisk, .ladle, .tongs, .brush, .pot, .pan, .grill_pan, .wok => 304,
             else => 548,
         };
-        ui.title(tool.name(), x, label, 22, if (tool == hover) ui.gold else ui.white);
+        ui.title(tool.name(), x, label, 26, if (tool == hover) ui.gold else ui.white);
     }
 }
 

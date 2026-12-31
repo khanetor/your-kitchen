@@ -76,6 +76,8 @@ pub const Chop = struct {
 
     pub const size: V = .{ .x = 520, .y = 200 };
     const reach = 90;
+    /// The guide runs a little past the food, so the last bit is optional.
+    const through = 0.92;
 
     pub fn guide(self: Chop, cut: u8, t: f32) V {
         const across = @as(f32, @floatFromInt(cut + 1)) / @as(f32, @floatFromInt(self.cuts + 1));
@@ -97,7 +99,7 @@ pub const Chop = struct {
         if (from > self.travel + 0.25 or to <= self.travel or off > reach) return;
         self.miss += off * (to - self.travel);
         self.travel = to;
-        if (to < 1) return;
+        if (to < through) return;
 
         self.total += grade(self.miss, 9, 45);
         fx.burst(self.guide(self.done, 0.5), self.food.juice(), 14);
@@ -332,7 +334,11 @@ pub const Fry = struct {
 
     fn nearest(self: Fry, p: V) ?usize {
         var best: ?usize = null;
-        var best_distance: f32 = 85;
+        var best_distance: f32 = switch (self.count) {
+            1 => 170,
+            2 => 110,
+            else => 85,
+        };
         for (self.pieces[0..self.count], 0..) |piece, i| {
             const distance = p.distance(self.position(i));
             if (piece.out or distance >= best_distance) continue;
@@ -594,7 +600,7 @@ pub const Bake = struct {
         if (!self.on) {
             if (in.pressed and in.pos.distance(knob) < 130) self.held = true;
             if (!self.held) return;
-            self.dial = self.read(in.pos);
+            if (in.down or in.released) self.dial = self.read(in.pos);
             if (in.down) return;
             self.held = false;
             self.on = self.dial == self.setting;
@@ -678,7 +684,7 @@ pub const Plate = struct {
 
     pub fn update(self: *Plate, in: Input, dt: f32) void {
         if (self.score != null) return;
-        if (in.pressed and in.pos.distance(self.pos) < 110) self.held = true;
+        if (in.pressed and in.pos.distance(self.pos) < 160) self.held = true;
         if (self.held and (in.down or in.released)) self.pos = in.pos;
         if (in.down) return;
         if (!self.held) {
