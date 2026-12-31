@@ -2,7 +2,7 @@
 const std = @import("std");
 const rl = @import("raylib");
 const Sprite = @import("sprites.zig").Sprite;
-const Loaf = @import("sprites.zig").Loaf;
+const Produce = @import("sprites.zig").Produce;
 const fx = @import("fx.zig");
 
 pub const V = rl.Vector2;
@@ -63,7 +63,7 @@ pub const Step = union(enum) {
 
 /// Swipe the knife down along each guide line.
 pub const Chop = struct {
-    food: Loaf,
+    food: Produce,
     cuts: u8 = 5,
     slant: f32 = 0,
 
@@ -100,7 +100,7 @@ pub const Chop = struct {
         if (to < 1) return;
 
         self.total += grade(self.miss, 9, 45);
-        fx.burst(self.guide(self.done, 0.5), self.food.inside, 14);
+        fx.burst(self.guide(self.done, 0.5), self.food.juice(), 14);
         self.done += 1;
         self.travel = 0;
         self.miss = 0;
@@ -186,6 +186,7 @@ pub const Stir = struct {
     from: Color,
     to: Color,
     turns: f32 = 7,
+    food: ?Sprite = null,
 
     angle: f32 = 0,
     turned: f32 = 0,
@@ -234,6 +235,7 @@ pub const Stir = struct {
 pub const Heat = struct {
     look: Look,
     seconds: f32 = 7,
+    food: ?Sprite = null,
 
     heat: f32 = 0,
     flame: f32 = 0,
@@ -669,7 +671,7 @@ pub const Plate = struct {
     total: f32 = 0,
     score: ?f32 = null,
 
-    pub const Vessel = enum { plate, slate, bowl, box, glass };
+    pub const Vessel = enum { plate, slate, pho_bowl, spicy_bowl, box, glass };
     pub const Item = struct { food: Sprite, x: f32 = 0, y: f32 = 0, scale: f32 = 1, turn: f32 = 0 };
     pub const max_items = 12;
     pub const tray: V = .{ .x = 1085, .y = 350 };

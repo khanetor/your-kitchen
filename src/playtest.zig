@@ -1,7 +1,7 @@
 const std = @import("std");
 const rl = @import("raylib");
 const s = @import("steps.zig");
-const art = @import("sprites.zig");
+const rgb = @import("art.zig").rgb;
 const kit = @import("equipment.zig");
 const ui = @import("ui.zig");
 const recipes = @import("recipes.zig").book;
@@ -119,7 +119,7 @@ test "undercooked and burnt pieces both score poorly" {
 }
 
 test "blender overheating loses points but can recover" {
-    var step = s.Step{ .blend = .{ .from = art.rgb(0xffa154), .to = art.rgb(0xffcc55) } };
+    var step = s.Step{ .blend = .{ .from = rgb(0xffa154), .to = rgb(0xffcc55) } };
     for (0..140) |_| step.update(.{ .down = true }, dt);
     try expect(step.blend.jammed);
     try std.testing.expectEqual(@as(f32, 1), step.blend.jams);
@@ -138,7 +138,7 @@ test "a far-off plating drop can be retried" {
 }
 
 test "a knife swipe can end on release" {
-    var step = s.Step{ .chop = .{ .food = art.salmon, .cuts = 1 } };
+    var step = s.Step{ .chop = .{ .food = .salmon, .cuts = 1 } };
     step.update(tap(step.chop.guide(0, 0)), dt);
     step.update(.{ .pos = step.chop.guide(0, 1), .released = true }, dt);
     try std.testing.expectEqual(@as(?f32, 1), step.score());

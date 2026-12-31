@@ -81,7 +81,7 @@ jobs:
           use-cache: false
       - name: Build and package WebAssembly
         run: |
-          zig build -Dtarget=wasm32-emscripten -Doptimize=ReleaseSmall
+          zig build -Dtarget=wasm32-emscripten -Doptimize=ReleaseFast
           test -s zig-out/web/index.wasm
           (cd zig-out/web && zip -q -r ../../your-kitchen-web.zip .)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

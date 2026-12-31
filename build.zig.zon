@@ -1,6 +1,6 @@
 .{
     .name = .your_kitchen,
-    .version = "0.2.0",
+    .version = "0.3.0",
     .fingerprint = 0x34e64a5b7e606452,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const rl = @import("raylib");
 const kitchen = @import("recipes.zig");
 const s = @import("steps.zig");
-const art = @import("sprites.zig");
+const art = @import("art.zig");
 const ui = @import("ui.zig");
 const station = @import("station.zig");
 const kit = @import("equipment.zig");
@@ -34,7 +34,7 @@ var wrong: ?kit.Tool = null;
 var wait: f32 = 0;
 
 pub fn main() !void {
-    rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_resizable = !is_web });
+    rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_resizable = !is_web, .window_highdpi = builtin.os.tag == .macos });
     rl.initWindow(width, height, "Your Kitchen");
     if (!rl.isWindowReady()) {
         if (is_web) std.os.emscripten.emscripten_run_script("Module.onAbort()");
@@ -57,7 +57,16 @@ pub fn main() !void {
     }
 }
 
+/// Matches the canvas to the pixels it covers, up to two per CSS pixel. Anything else looks blurry.
+fn fitCanvas() void {
+    const js = std.os.emscripten.emscripten_run_script_int;
+    const w = js("Math.round(Module.canvas.clientWidth * Math.min(devicePixelRatio, 2))");
+    const h = js("Math.round(Module.canvas.clientHeight * Math.min(devicePixelRatio, 2))");
+    if (w > 0 and h > 0 and (w != rl.getScreenWidth() or h != rl.getScreenHeight())) rl.setWindowSize(w, h);
+}
+
 fn frame() callconv(.c) void {
+    if (is_web) fitCanvas();
     const w: f32 = @floatFromInt(rl.getScreenWidth());
     const h: f32 = @floatFromInt(rl.getScreenHeight());
     if (w <= 0 or h <= 0) return;
@@ -80,11 +89,12 @@ fn frame() callconv(.c) void {
 
     rl.beginDrawing();
     defer rl.endDrawing();
-    rl.clearBackground(rgb(0xffb64b));
-    rl.beginScissorMode(@intFromFloat(offset.x), @intFromFloat(offset.y), @intFromFloat(width * zoom), @intFromFloat(height * zoom));
-    defer rl.endScissorMode();
-    rl.beginMode2D(.{ .offset = offset, .target = .init(0, 0), .rotation = 0, .zoom = zoom });
+    rl.clearBackground(rgb(0x8fcb35));
+    // On a Mac the window is measured in points, and each point covers several pixels.
+    const density = @as(f32, @floatFromInt(rl.getRenderWidth())) / w;
+    rl.beginMode2D(.{ .offset = offset.scale(density), .target = .init(0, 0), .rotation = 0, .zoom = zoom * density });
     defer rl.endMode2D();
+    ui.view = .init(-offset.x / zoom, -offset.y / zoom, w / zoom, h / zoom);
 
     switch (screen) {
         .book => drawBook(input),
@@ -105,28 +115,21 @@ fn readInput(offset: V, zoom: f32) s.Input {
     };
 }
 
-fn button(r: R, label: [:0]const u8, in: s.Input, primary: bool) bool {
+fn button(r: R, label: [:0]const u8, in: s.Input, color: rl.Color) bool {
     const hover = rl.checkCollisionPointRec(in.pos, r);
-    ui.button(r, label, hover, primary);
+    ui.button(r, label, hover, color);
     return hover and in.pressed;
 }
 
 fn drawBook(in: s.Input) void {
-    box(0, 0, width, height, 0, rgb(0xffd594));
-    for (0..16) |col| {
-        for (0..9) |row| {
-            if ((col + row) % 2 == 0) continue;
-            box(@as(f32, @floatFromInt(col)) * 80, @as(f32, @floatFromInt(row)) * 80, 80, 80, 0, rgb(0xffc87e));
-        }
-    }
-    box(0, 0, width, 165, 0, rgb(0xf9a844));
-    box(0, 165, width, 5, 0, rgb(0xdd8f41));
-    art.hat(.init(103, 95), 0.9, -12);
-    ui.text("YOUR KITCHEN", 171, 27, 73, ui.ink);
-    ui.text("Pick a recipe and get cooking!", 175, 111, 28, rgb(0x6b3c31));
-    art.star(.init(1189, 78), 28, ui.paper);
-    art.star(.init(1134, 52), 13, rgb(0xffe6a7));
-    art.star(.init(1152, 119), 16, rgb(0xffe6a7));
+    ui.grass();
+    ui.header();
+    art.push(.init(98, 92), 1.05, -12);
+    art.outlined(4, art.hat, .{});
+    art.pop();
+    ui.bold("Your Kitchen", 176, 18, 76, ui.gold);
+    const slogan = "Pick a recipe and get cooking!";
+    ui.bold(slogan, 1226 - ui.width(slogan, 29), 46, 29, ui.white);
 
     const countries = std.enums.values(kitchen.Country);
     const kinds = std.enums.values(kitchen.Kind);
@@ -134,16 +137,16 @@ fn drawBook(in: s.Input) void {
     var kind_buf: [64]u8 = undefined;
     const country_label = if (country_filter == 0) "Country: All  >" else ui.format(&country_buf, "Country: {s}  >", .{countries[country_filter - 1].name()});
     const kind_label = if (kind_filter == 0) "Type: All  >" else ui.format(&kind_buf, "Type: {s}  >", .{kinds[kind_filter - 1].name()});
-    if (button(.init(55, 188, 322, 48), country_label, in, false)) {
+    if (button(.init(55, 152, 322, 50), country_label, in, ui.orange)) {
         country_filter = (country_filter + 1) % (countries.len + 1);
         page = 0;
     }
-    if (button(.init(392, 188, 287, 48), kind_label, in, false)) {
+    if (button(.init(392, 152, 287, 50), kind_label, in, ui.orange)) {
         kind_filter = (kind_filter + 1) % (kinds.len + 1);
         page = 0;
     }
     if (country_filter != 0 or kind_filter != 0) {
-        if (button(.init(696, 188, 135, 48), "Clear", in, false)) {
+        if (button(.init(696, 152, 135, 50), "Clear", in, ui.red)) {
             country_filter = 0;
             kind_filter = 0;
             page = 0;
@@ -160,7 +163,7 @@ fn drawBook(in: s.Input) void {
     }
     var count_buf: [48]u8 = undefined;
     const count_label = ui.format(&count_buf, "{d} {s}", .{ n, if (n == 1) "recipe" else "recipes" });
-    ui.text(count_label, width - 55 - ui.width(count_label, 26), 197, 26, ui.ink);
+    ui.bold(count_label, width - 55 - ui.width(count_label, 30), 160, 30, ui.white);
     if (n == 0) {
         ui.panel(.init(314, 353, 652, 136), ui.paper);
         ui.middle("No dishes match both filters.", 640, 372, 38, ui.ink);
@@ -170,15 +173,15 @@ fn drawBook(in: s.Input) void {
 
     const pages = (n + page_size - 1) / page_size;
     if (pages > 1) {
-        if (button(.init(426, 650, 100, 45), "<", in, false) or rl.isKeyPressed(.left)) page = (page + pages - 1) % pages;
-        if (button(.init(754, 650, 100, 45), ">", in, false) or rl.isKeyPressed(.right)) page = (page + 1) % pages;
+        if (button(.init(426, 650, 100, 45), "<", in, ui.green) or rl.isKeyPressed(.left)) page = (page + pages - 1) % pages;
+        if (button(.init(754, 650, 100, 45), ">", in, ui.green) or rl.isKeyPressed(.right)) page = (page + 1) % pages;
         var buf: [48]u8 = undefined;
-        ui.middle(ui.format(&buf, "Page {d} / {d}", .{ page + 1, pages }), 640, 653, 27, ui.ink);
-    } else ui.middle("RECIPE BOOK", 640, 655, 24, ui.muted);
+        ui.title(ui.format(&buf, "Page {d} / {d}", .{ page + 1, pages }), 640, 655, 30, ui.white);
+    }
     for (filtered[page * page_size .. @min(n, (page + 1) * page_size)], 0..) |i, slot| {
         const x = 55 + @as(f32, @floatFromInt(slot % 3)) * 395;
-        const y = 260 + @as(f32, @floatFromInt(slot / 3)) * 186;
-        const r = R.init(x, y, 380, 171);
+        const y = 226 + @as(f32, @floatFromInt(slot / 3)) * 206;
+        const r = R.init(x, y, 380, 192);
         const hover = rl.checkCollisionPointRec(in.pos, r);
         card(r, i, hover);
         if (hover and in.pressed) start(i);
@@ -187,23 +190,27 @@ fn drawBook(in: s.Input) void {
 
 fn card(r: R, index: usize, hover: bool) void {
     const recipe = book[index];
-    const y = r.y - @as(f32, if (hover) 4 else 0);
+    const y = r.y - @as(f32, if (hover) 5 else 0);
     ui.panel(.init(r.x, y, r.width, r.height), if (hover) .white else ui.paper);
-    const palette = [_]rl.Color{ rgb(0xffd89b), rgb(0xcfe6b0), rgb(0xf7c1ad), rgb(0xc8e8df) };
-    box(r.x + 12, y + 13, 119, 145, 0.4, palette[@backingInt(recipe.kind) % palette.len]);
-    art.oval(r.x + 72, y + 120, 44, 10, ui.ink.fade(0.12));
-    recipe.art.draw(.init(r.x + 72, y + 81), 0.52, if (recipe.kind == .juice or recipe.kind == .smoothie) 5 else -14, 1);
-    ui.text(recipe.title, r.x + 145, y + 23, 29, ui.ink);
-    ui.text(recipe.country.name(), r.x + 145, y + 63, 23, ui.teal);
-    ui.text(recipe.kind.name(), r.x + 145, y + 91, 22, ui.muted);
+    const palette = [_]rl.Color{ rgb(0x5cc2f2), rgb(0xffb52e), rgb(0xf0785a), rgb(0x9b7be8), rgb(0xffcf3a), rgb(0x6fcf8a), rgb(0xf58fb5), rgb(0x4fc7b4) };
+    art.outlined(3, box, .{ r.x + 20, y + 21, 158, 148, 0.24, palette[@backingInt(recipe.kind)] });
+    art.gloss(r.x + 27, y + 26, 144, 34, 0.22);
+    const last = recipe.steps[recipe.steps.len - 1].step.plate;
+    const drink = last.vessel == .glass;
+    art.push(.init(r.x + 99, y + (if (drink) @as(f32, 98) else 94)), if (drink) 0.46 else 0.29, 0);
+    station.dish(last.vessel, last.items, null);
+    art.pop();
+
+    ui.text(recipe.title, r.x + 194, y + 24, @min(31, 31 * 172 / ui.width(recipe.title, 31)), ui.ink);
+    ui.text(recipe.country.name(), r.x + 194, y + 60, 24, rgb(0x137067));
+    ui.text(recipe.kind.name(), r.x + 194, y + 87, 23, ui.muted);
     if (best[index] != 0) {
-        ui.stars(.init(r.x + 183, y + 137), best[index], 11);
+        ui.stars(.init(r.x + 235, y + 144), best[index], 17);
     } else {
         var buf: [24]u8 = undefined;
-        ui.text(ui.format(&buf, "{d} steps", .{recipe.steps.len}), r.x + 145, y + 124, 20, ui.muted);
+        ui.text(ui.format(&buf, "{d} steps", .{recipe.steps.len}), r.x + 194, y + 132, 23, ui.muted);
     }
-    art.dot(r.x + 348, y + 129, 17, ui.teal);
-    ui.middle(">", r.x + 348, y + 114, 24, ui.white);
+    ui.button(.init(r.x + 304, y + 120, 54, 44), ">", hover, ui.green);
 }
 
 fn start(index: usize) void {
@@ -220,52 +227,46 @@ fn prepare() void {
     screen = .ready;
 }
 
-const back = R.init(37, 30, 158, 50);
-const action = R.init(500, 642, 280, 51);
+const back = R.init(34, 30, 150, 52);
+const action = R.init(495, 650, 290, 52);
 
 fn bench() void {
-    box(0, 0, width, height, 0, ui.cream);
-    for (0..13) |i| {
-        const x: f32 = @as(f32, @floatFromInt(i)) * 110;
-        art.line(x, 129, x, 606, 2, rgb(0xf6dab4));
-    }
-    for (0..5) |i| {
-        const y = 151 + @as(f32, @floatFromInt(i)) * 109;
-        art.line(0, y, width, y, 2, rgb(0xf6dab4));
-    }
-    box(0, 0, width, 120, 0, ui.paper);
-    box(0, 120, width, 4, 0, rgb(0xe5bd98));
-    box(0, 607, width, 113, 0, rgb(0xffd194));
-    box(0, 607, width, 4, 0, rgb(0xe5ad74));
+    ui.stones(120, 200);
+    ui.planks(200, 607, rgb(0xcf8f4d));
+    box(ui.view.x, 196, ui.view.width, 10, 0, rgb(0x7c4520));
+    art.flat(ui.view.x, 206, ui.view.width, 12, rgb(0x2a0f06).fade(0.2));
 }
 
 fn drawKitchen(in: s.Input) void {
     const recipe = book[chosen];
-    bench();
     const choosing = screen == .ready;
+    if (!choosing) bench() else kit.shelf(kit.Tool.at(in.pos), if (wrong != null) kit.needed(step) else null);
+    ui.header();
+    ui.footer();
     if (choosing) drawShelf(in) else station.draw(step, in, screen == .cooking);
     fx.draw();
-    ui.middle(recipe.title, 640, 11, 28, ui.teal);
-    ui.middle(recipe.steps[course].title, 640, 43, 46, ui.ink);
+    ui.title(recipe.title, 640, 9, 29, ui.gold);
+    ui.title(recipe.steps[course].title, 640, 42, 48, ui.white);
     var buf: [40]u8 = undefined;
-    ui.middle(ui.format(&buf, "STEP {d} / {d}", .{ course + 1, recipe.steps.len }), 1125, 32, 25, ui.ink);
+    ui.title(ui.format(&buf, "STEP {d} / {d}", .{ course + 1, recipe.steps.len }), 1125, 24, 29, ui.white);
     const finished = course + @intFromBool(screen == .scored);
-    ui.bar(.init(1048, 76, 154, 12), @as(f32, @floatFromInt(finished)) / @as(f32, @floatFromInt(recipe.steps.len)), ui.teal);
-    if (button(back, "< Book", in, false)) {
+    ui.bar(.init(1040, 68, 170, 18), @as(f32, @floatFromInt(finished)) / @as(f32, @floatFromInt(recipe.steps.len)), ui.green);
+    if (button(back, "< Book", in, ui.red)) {
         screen = .book;
         return;
     }
 
     if (screen == .cooking) {
-        ui.middle(station.hint(step), 640, 642, 30, ui.ink);
+        ui.panel(.init(180, 626, 920, 78), ui.paper);
+        ui.middle(station.hint(step), 640, 649, 31, ui.ink);
         return;
     }
     if (choosing) return;
 
     const score = step.score().?;
-    ui.middle(ui.format(&buf, "{s}   ·   {d}%", .{ if (score >= 0.9) "Great work!" else if (score >= 0.6) "Nicely done!" else "Room to improve!", percent(score) }), 640, 609, 27, ui.ink);
+    ui.middle(ui.format(&buf, "{s}   ·   {d}%", .{ if (score >= 0.9) "Great work!" else if (score >= 0.6) "Nicely done!" else "Room to improve!", percent(score) }), 640, 614, 31, if (score >= 0.6) rgb(0xc8ff6a) else ui.gold);
     const final = course + 1 == recipe.steps.len;
-    if (wait <= 0 and (button(action, if (final) "Serve it!  >" else "Next step  >", in, true) or rl.isKeyPressed(.enter))) {
+    if (wait <= 0 and (button(action, if (final) "Serve it!  >" else "Next step  >", in, ui.green) or rl.isKeyPressed(.enter))) {
         if (final) {
             best[chosen] = @max(best[chosen], stars());
             screen = .served;
@@ -281,15 +282,15 @@ fn drawKitchen(in: s.Input) void {
 fn drawShelf(in: s.Input) void {
     const tool = kit.needed(step);
     const hover = kit.Tool.at(in.pos);
-    kit.shelf(hover, if (wrong != null) tool else null);
 
     var buf: [80]u8 = undefined;
     const message = if (wrong) |other|
         ui.format(&buf, "That's the {s}. You need the {s}.", .{ other.name(), tool.name() })
     else
         ui.format(&buf, "Use the {s}", .{tool.name()});
-    ui.middle(message, 640, 614, 38, ui.ink);
-    ui.middle(station.hint(step), 640, 664, 26, ui.muted);
+    ui.panel(.init(200, 618, 880, 94), ui.paper);
+    ui.middle(message, 640, 631, 37, ui.ink);
+    ui.middle(station.hint(step), 640, 670, 26, ui.muted);
 
     if (in.pressed) picked = hover;
     if (rl.isKeyPressed(.enter) and !in.down) screen = .cooking;
@@ -310,16 +311,24 @@ fn stars() u8 {
 
 fn drawServed(in: s.Input) void {
     bench();
-    if (button(back, "< Book", in, false)) screen = .book;
-    ui.middle("ORDER UP!", 640, 6, 49, ui.teal);
-    ui.middle(book[chosen].title, 640, 57, 38, ui.ink);
-    station.plating(step.plate, false);
-    ui.stars(.init(640, 531), stars(), 31);
+    const spin: f32 = @floatCast(rl.getTime() * 0.25);
+    for (0..14) |i| {
+        const a = spin + @as(f32, @floatFromInt(i)) * std.math.tau / 14.0;
+        const from = s.center;
+        art.solid(&.{ from, from.add(.init(@cos(a) * 1500, @sin(a) * 1500)), from.add(.init(@cos(a + 0.22) * 1500, @sin(a + 0.22) * 1500)) }, rgb(0xfff0a0).fade(0.3));
+    }
+    ui.header();
+    ui.footer();
+    if (button(back, "< Book", in, ui.red)) screen = .book;
+    ui.title("Order Up!", 640, 4, 58, ui.gold);
+    ui.title(book[chosen].title, 640, 66, 38, ui.white);
+    station.served(step.plate);
+    ui.stars(.init(640, 535), stars(), 38);
     var buf: [48]u8 = undefined;
-    ui.middle(ui.format(&buf, "{d}% recipe score", .{percent(total / @as(f32, @floatFromInt(book[chosen].steps.len)))}), 640, 568, 26, ui.ink);
+    ui.title(ui.format(&buf, "{d}% recipe score", .{percent(total / @as(f32, @floatFromInt(book[chosen].steps.len)))}), 640, 612, 28, ui.white);
     fx.draw();
-    if (button(.init(362, 640, 250, 52), "Cook again", in, false)) start(chosen);
-    if (button(.init(637, 640, 280, 52), "Recipe book  >", in, true) or rl.isKeyPressed(.enter)) screen = .book;
+    if (button(.init(362, 650, 250, 52), "Cook again", in, ui.orange)) start(chosen);
+    if (button(.init(637, 650, 280, 52), "Recipe book  >", in, ui.green) or rl.isKeyPressed(.enter)) screen = .book;
 }
 
 test {

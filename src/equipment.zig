@@ -2,7 +2,8 @@
 const std = @import("std");
 const rl = @import("raylib");
 const s = @import("steps.zig");
-const art = @import("sprites.zig");
+const art = @import("art.zig");
+const Sprite = @import("sprites.zig").Sprite;
 const ui = @import("ui.zig");
 const V = s.V;
 const C = rl.Color;
@@ -12,10 +13,10 @@ const oval = art.oval;
 const dot = art.dot;
 const line = art.line;
 
-const steel = rgb(0xd4e4e9);
-const dark = rgb(0x36454b);
-const wood = rgb(0xab673e);
-const glow = rgb(0xffa24a);
+const steel = rgb(0xdcebf2);
+const dark = rgb(0x3a4658);
+const wood = rgb(0xb5672f);
+const glow = rgb(0xff9a2e);
 
 pub const Tool = enum {
     knife,
@@ -116,17 +117,17 @@ pub fn needed(step: s.Step) Tool {
 
 /// The whole kitchen with every tool in its place.
 pub fn shelf(hover: ?Tool, hint: ?Tool) void {
-    line(44, 150, 616, 150, 9, rgb(0x8a5a3c));
-    box(636, 288, 618, 14, 0.5, rgb(0xb97b4d));
-    box(636, 288, 618, 7, 0.5, rgb(0xdba06b));
-    box(0, 520, 1280, 88, 0, rgb(0xc98754));
-    box(0, 512, 1280, 18, 0, rgb(0xf3e3cf));
-    box(0, 530, 1280, 5, 0, rgb(0xa86b41));
+    ui.stones(120, 512);
+    art.outlined(3, line, .{ 40, 152, 620, 152, 12, rgb(0x8f5127) });
+    for ([_]f32{ 40, 620 }) |x| art.outlined(3, dot, .{ x, 152, 11, ui.gold });
+    art.outlined(3, box, .{ 634, 286, 624, 18, 0.4, rgb(0xb5672f) });
+    ui.planks(526, 607, rgb(0xb06a35));
+    art.outlined(3, box, .{ ui.view.x - 20, 508, ui.view.width + 40, 24, 0, rgb(0xe9c08a) });
 
     for (std.enums.values(Tool)) |tool| {
         const r = tool.area();
         const x = r.x + r.width / 2;
-        if (tool == hint) box(r.x, r.y, r.width, r.height, 0.2, rgb(0xfff3a8));
+        if (tool == hint) art.outlined(4, box, .{ r.x, r.y, r.width, r.height, 0.2, ui.gold });
         const lift: f32 = if (tool == hover) 5 else 0;
         const base: V = switch (tool) {
             .knife, .spoon, .spatula, .whisk, .ladle, .tongs, .brush => .init(x, 272),
@@ -150,24 +151,7 @@ pub fn shelf(hover: ?Tool, hint: ?Tool) void {
             else => 0.42,
         };
         art.push(base.subtract(.init(0, lift)), scale, 0);
-        switch (tool) {
-            .knife, .spoon, .spatula, .whisk, .ladle, .tongs, .brush => utensil(tool, glow),
-            .pot => cookware(.pot, .init(0, 0), 225, rgb(0xa9d3c8)),
-            .pan, .grill_pan, .wok => cookware(tool, .init(0, 0), 235, rgb(0x4a575b)),
-            .bowl => cookware(.bowl, .init(0, 0), 225, rgb(0xf0dcc4)),
-            .cooktop => cooktop(),
-            .oven => oven(null, 0, false),
-            .toaster => toaster(null, 0, false),
-            .air_fryer => airFryer(null, 0, false),
-            .blender => blender(null, ui.cream),
-            .slow_juicer => slowJuicer(null),
-            .jug => jug(),
-            .plate => for (0..4) |i| {
-                const y = @as(f32, @floatFromInt(i)) * -17;
-                oval(0, y + 8, 125, 34, rgb(0xc99b7f));
-                oval(0, y, 125, 34, if (i == 3) ui.paper else rgb(0xf3dcc6));
-            },
-        }
+        art.outlined(3, stored, .{tool});
         art.pop();
         const label: f32 = switch (tool) {
             .cooktop => 360,
@@ -175,7 +159,28 @@ pub fn shelf(hover: ?Tool, hint: ?Tool) void {
             .knife, .spoon, .spatula, .whisk, .ladle, .tongs, .brush, .pot, .pan, .grill_pan, .wok => 304,
             else => 548,
         };
-        ui.middle(tool.name(), x, label, 21, if (label == 548 and tool != hint) ui.white else ui.ink);
+        ui.title(tool.name(), x, label, 22, if (tool == hover) ui.gold else ui.white);
+    }
+}
+
+fn stored(tool: Tool) void {
+    switch (tool) {
+        .knife, .spoon, .spatula, .whisk, .ladle, .tongs, .brush => utensil(tool, glow),
+        .pot => cookware(.pot, .init(0, 0), 225, rgb(0x8fb4bd)),
+        .pan, .grill_pan, .wok => cookware(tool, .init(0, 0), 235, rgb(0x4d5a6b)),
+        .bowl => cookware(.bowl, .init(0, 0), 225, rgb(0xe8d9c4)),
+        .cooktop => cooktop(),
+        .oven => oven(null, 0, false),
+        .toaster => toaster(null, 0, false),
+        .air_fryer => airFryer(null, 0, false),
+        .blender => blender(null, ui.paper),
+        .slow_juicer => slowJuicer(null),
+        .jug => jug(),
+        .plate => for (0..4) |i| {
+            const y = @as(f32, @floatFromInt(i)) * -19;
+            oval(0, y + 9, 125, 34, rgb(0x8f9fc4));
+            oval(0, y, 125, 34, if (i == 3) .white else rgb(0xdfe6f5));
+        },
     }
 }
 
@@ -196,11 +201,11 @@ pub fn utensil(tool: Tool, tip: C) void {
         },
         .spatula => {
             line(0, -30, 0, -158, 12, dark);
-            box(-27, -40, 54, 58, 0.3, rgb(0x60737a));
+            box(-27, -40, 54, 58, 0.3, rgb(0x66758c));
             for (0..3) |i| line(@as(f32, @floatFromInt(i)) * 14 - 14, -24, @as(f32, @floatFromInt(i)) * 14 - 14, 2, 4, rgb(0xc7d6da));
         },
         .whisk => {
-            for ([_]f32{ 28, 18, 8 }) |r| rl.drawEllipseLinesEx(.init(0, -34), r, 42, 4, rgb(0x8fa7ae));
+            for ([_]f32{ -30, -15, 0, 15, 30 }) |x| art.path(&.{ .init(x * 0.2, -74), .init(x, -38), .init(x * 0.7, -4), .init(0, 6) }, 5, rgb(0xb9cbd8));
             box(-9, -164, 18, 94, 0.6, dark);
         },
         .ladle => {
@@ -232,26 +237,26 @@ pub fn cookware(kind: Tool, p: V, w: f32, surface: C) void {
         else => 42,
     };
     const body, const rim = switch (kind) {
-        .pot => .{ rgb(0x397b77), rgb(0x6eb4a6) },
-        .bowl => .{ rgb(0xd9ab8b), ui.paper },
-        else => .{ rgb(0x384850), rgb(0x60737a) },
+        .pot => .{ rgb(0x1f7f9c), rgb(0x4fc1d8) },
+        .bowl => .{ rgb(0xd97b2b), rgb(0xffe9c4) },
+        else => .{ rgb(0x2c3646), rgb(0x66758c) },
     };
     switch (kind) {
         .pot => {
-            box(p.x - w - 44, p.y - 19, 77, 38, 0.55, rgb(0x386766));
-            box(p.x + w - 33, p.y - 19, 77, 38, 0.55, rgb(0x386766));
+            box(p.x - w - 44, p.y - 19, 77, 38, 0.55, rgb(0x17627a));
+            box(p.x + w - 33, p.y - 19, 77, 38, 0.55, rgb(0x17627a));
         },
         .bowl => {},
         .wok => {
             line(p.x + w * 0.83, p.y - 14, p.x + w + 134, p.y - 75, 29, wood);
-            rl.drawRing(.init(p.x - w - 6, p.y), 16, 27, 0, 360, 24, rgb(0x384850));
+            art.ring(.init(p.x - w - 6, p.y), 16, 27, 0, 360, rgb(0x2c3646));
         },
         else => line(p.x + w * 0.83, p.y - 14, p.x + w + 134, p.y - 75, 29, dark),
     }
     oval(p.x, p.y + depth, w, h, body);
     oval(p.x, p.y, w, h, rim);
     oval(p.x, p.y, w - 13, h - 10, surface);
-    oval(p.x - w * 0.38, p.y - h * 0.52, w * 0.24, 8, art.mix(surface, .white, 0.25));
+    art.gloss(p.x - w * 0.66, p.y - h * 0.62, w * 0.5, 13, 0.35);
     if (kind == .grill_pan) for (0..9) |i| {
         const y = (@as(f32, @floatFromInt(i)) - 4) * h * 0.18;
         const half = (w - 24) * @sqrt(1 - (y / h) * (y / h)) * 0.94;
@@ -262,15 +267,15 @@ pub fn cookware(kind: Tool, p: V, w: f32, surface: C) void {
 /// Three burners. The middle one is under the origin.
 pub fn cooktop() void {
     box(-350, 92, 700, 104, 0.22, dark);
-    box(-350, 82, 700, 96, 0.22, rgb(0x5d7075));
+    box(-350, 82, 700, 96, 0.22, rgb(0x7d8ba1));
     for ([_]f32{ -278, 0, 278 }) |x| {
-        oval(x, 128, 58, 19, rgb(0x2b383d));
-        oval(x, 128, 38, 11, rgb(0x46565b));
-        line(x - 66, 128, x + 66, 128, 6, rgb(0x2b383d));
-        line(x, 107, x, 149, 6, rgb(0x2b383d));
+        oval(x, 128, 58, 19, rgb(0x252d3b));
+        oval(x, 128, 38, 11, rgb(0x47546a));
+        line(x - 66, 128, x + 66, 128, 6, rgb(0x252d3b));
+        line(x, 107, x, 149, 6, rgb(0x252d3b));
     }
     for ([_]f32{ -190, 190 }) |x| {
-        dot(x, 160, 12, rgb(0x2b383d));
+        dot(x, 160, 12, rgb(0x252d3b));
         dot(x, 158, 10, steel);
     }
 }
@@ -281,15 +286,16 @@ fn window(x: f32, y: f32, w: f32, h: f32, heat: f32) void {
     box(x, y, w, h, 0.14, art.mix(rgb(0x4a4145), glow, heat * 0.75));
 }
 
-pub fn oven(food: ?art.Sprite, cook: f32, on: bool) void {
-    box(-198, -142, 396, 300, 0.09, rgb(0x9fb2b6));
-    box(-198, -150, 396, 298, 0.09, rgb(0xe3ebea));
+pub fn oven(food: ?Sprite, cook: f32, on: bool) void {
+    box(-198, -142, 396, 300, 0.09, rgb(0x8d9bb3));
+    box(-198, -150, 396, 298, 0.09, rgb(0xe8eef6));
     box(-198, -150, 396, 54, 0.3, ui.teal);
     for ([_]f32{ -160, -112, 112, 160 }) |x| {
-        dot(x, -123, 15, ui.cream);
+        dot(x, -123, 15, ui.paper);
         line(x, -123, x, -134, 4, ui.ink);
     }
-    box(-46, -138, 92, 30, 0.4, if (on) glow else rgb(0x1b4a42));
+    box(-46, -138, 92, 30, 0.4, if (on) glow else rgb(0x123f3b));
+    art.gloss(-188, -146, 376, 14, 0.3);
     line(-130, -76, 130, -76, 12, rgb(0x8fa7ae));
     window(-150, -52, 300, 160, if (on) 1 else 0);
     for (0..9) |i| {
@@ -301,44 +307,46 @@ pub fn oven(food: ?art.Sprite, cook: f32, on: bool) void {
     line(-128, -34, -98, -34, 7, ui.white.fade(0.5));
 }
 
-pub fn airFryer(food: ?art.Sprite, cook: f32, on: bool) void {
-    box(-140, -146, 280, 306, 0.42, rgb(0x232e33));
+pub fn airFryer(food: ?Sprite, cook: f32, on: bool) void {
+    box(-140, -146, 280, 306, 0.42, rgb(0x1f2735));
     box(-140, -156, 280, 306, 0.42, dark);
     box(-82, -132, 164, 44, 0.45, rgb(0x1f292d));
     for (0..4) |i| dot(@as(f32, @floatFromInt(i)) * 36 - 54, -110, 8, if (on) glow else rgb(0x7b9096));
-    box(-118, -70, 236, 196, 0.2, rgb(0x55686f));
+    box(-118, -70, 236, 196, 0.2, rgb(0x5b6a82));
     window(-90, -46, 180, 104, if (on) 1 else 0);
     if (food) |f| {
         for ([_]V{ .init(-40, -4), .init(42, -6), .init(2, 26) }) |p| f.draw(p, 0.7, p.x, cook);
     }
-    box(-46, 82, 92, 32, 0.6, ui.cream);
+    box(-46, 82, 92, 32, 0.6, ui.paper);
+    art.gloss(-104, -148, 208, 12, 0.35);
 }
 
 /// The food stands in the slot behind the front panel.
-pub fn toaster(food: ?art.Sprite, cook: f32, on: bool) void {
-    const red = rgb(0xe46f60);
+pub fn toaster(food: ?Sprite, cook: f32, on: bool) void {
+    const red = rgb(0xf04a34);
     box(-168, -58, 336, 60, 0.5, art.mix(red, .white, 0.25));
     box(-136, -50, 272, 24, 0.8, if (on) glow else dark);
     if (food) |f| f.draw(.init(0, if (on) -46 else -78), 1.08, 0, cook);
-    box(-168, -20, 336, 138, 0.3, rgb(0xa94a40));
+    box(-168, -20, 336, 138, 0.3, rgb(0x9c2416));
     box(-168, -30, 336, 138, 0.3, red);
-    line(-138, -8, -138, 60, 8, art.mix(red, .white, 0.45));
-    line(148, -10, 148, 74, 9, rgb(0xa94a40));
-    box(132, if (on) 48 else -14, 46, 22, 0.6, ui.cream);
-    dot(0, 40, 26, ui.cream);
+    art.gloss(-152, -24, 304, 20, 0.35);
+    line(148, -10, 148, 74, 9, rgb(0x9c2416));
+    box(132, if (on) 48 else -14, 46, 22, 0.6, ui.paper);
+    dot(0, 40, 26, ui.paper);
     line(0, 40, 12, 24, 6, ui.ink);
     box(-140, 104, 60, 14, 0.5, dark);
     box(80, 104, 60, 14, 0.5, dark);
 }
 
 pub fn blender(liquid: ?C, light: C) void {
-    box(-120, 105, 240, 70, 0.46, rgb(0x3c7070));
-    box(-109, -119, 218, 233, 0.22, rgb(0xa4d2c6));
-    box(-95, -104, 190, 206, 0.19, rgb(0xe1f6df));
+    box(-120, 105, 240, 70, 0.46, rgb(0x2f3b50));
+    box(-109, -119, 218, 233, 0.22, rgb(0x8fd6e8));
+    box(-95, -104, 190, 206, 0.19, rgb(0xdff6fb));
     if (liquid) |color| {
         box(-95, -54, 190, 155, 0.25, color);
         oval(0, -50, 94, 16, art.mix(color, .white, 0.34));
     }
+    art.gloss(-86, -90, 16, 180, 0.55);
     line(-34, 92, 34, 78, 9, rgb(0x8fa7ae));
     line(-34, 78, 34, 92, 9, rgb(0xb8cdd3));
     box(-119, -134, 238, 35, 0.42, ui.teal);
@@ -349,24 +357,24 @@ pub fn blender(liquid: ?C, light: C) void {
 /// Drawn around the middle of the station, so the handle lines up with `Juice.handle`.
 pub fn slowJuicer(juice: ?s.Juice) void {
     const top = (if (juice) |j| j.handle() else s.Juice.top).y - s.center.y;
-    box(-38, -75, 76, 80, 0.2, rgb(0xcfeae4));
+    box(-38, -75, 76, 80, 0.2, rgb(0xdff6fb));
     if (juice) |j| {
         if (j.done < j.count) j.fruit.draw(.init(0, top + 137), 0.72, 0, 1);
     }
-    box(-27, top, 54, 104, 0.2, rgb(0x5d7075));
+    box(-27, top, 54, 104, 0.2, rgb(0x7d8ba1));
     box(-50, top - 14, 100, 28, 0.7, ui.teal);
-    rl.drawRectangleRoundedLinesEx(.init(-38, -75, 76, 80), 0.2, 8, 5, rgb(0x9fcfc6));
+    for ([_]f32{ -36, 36 }) |x| line(x, -72, x, 2, 5, rgb(0x8fd6e8));
 
-    line(-60, 58, -128, 58, 24, rgb(0x397b77));
-    line(60, 70, 124, 70, 24, rgb(0x397b77));
-    box(-80, -10, 160, 148, 0.3, rgb(0x397b77));
-    box(-80, -18, 160, 148, 0.3, rgb(0x6eb4a6));
-    box(-54, 4, 26, 96, 0.8, art.mix(rgb(0x6eb4a6), .white, 0.4));
-    dot(34, 88, 16, ui.cream);
-    box(-120, 124, 240, 50, 0.5, rgb(0x3c7070));
+    line(-60, 58, -128, 58, 24, rgb(0x1f7f9c));
+    line(60, 70, 124, 70, 24, rgb(0x1f7f9c));
+    box(-80, -10, 160, 148, 0.3, rgb(0x1f7f9c));
+    box(-80, -18, 160, 148, 0.3, rgb(0x4fc1d8));
+    art.gloss(-62, -2, 20, 104, 0.5);
+    dot(34, 88, 16, ui.paper);
+    box(-120, 124, 240, 50, 0.5, rgb(0x2f3b50));
 
-    box(-190, 76, 92, 98, 0.2, rgb(0xe1f6df));
-    box(92, 88, 84, 86, 0.2, rgb(0xd9ab8b));
+    box(-190, 76, 92, 98, 0.2, rgb(0xdff6fb));
+    box(92, 88, 84, 86, 0.2, rgb(0xc98a55));
     if (juice) |j| {
         const full = (@as(f32, @floatFromInt(j.done)) + j.depth) / @as(f32, @floatFromInt(j.count));
         box(-182, 168 - 82 * full, 76, 82 * full, 0.1, j.color);
@@ -376,10 +384,10 @@ pub fn slowJuicer(juice: ?s.Juice) void {
 
 /// An empty measuring jug, 212 by 282 inside.
 pub fn jug() void {
-    box(96, -92, 89, 136, 0.46, rgb(0xa5d5d0));
-    box(112, -75, 55, 101, 0.42, ui.cream);
-    box(-116, -146, 232, 302, 0.23, rgb(0xa5d5d0));
-    box(-106, -136, 212, 282, 0.16, rgb(0xe3f2e4));
+    box(96, -92, 89, 136, 0.46, rgb(0x8fd6e8));
+    box(112, -75, 55, 101, 0.42, ui.paper);
+    box(-116, -146, 232, 302, 0.23, rgb(0x8fd6e8));
+    box(-106, -136, 212, 282, 0.16, rgb(0xdff6fb));
     for (1..10) |i| {
         const y = -136 + 282 * @as(f32, @floatFromInt(i)) / 10;
         line(-96, y, -68, y, 3, ui.teal.fade(0.5));
