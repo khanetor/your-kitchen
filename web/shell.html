@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Your Kitchen</title>
+    <meta name="description" content="Cook dishes from around the world, one step at a time.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #ffb84d; }
+      canvas { display: block; width: 100vw !important; height: 100dvh !important; outline: none; touch-action: none; }
+      #status { position: fixed; inset: 0; display: grid; place-items: center; font: 800 28px system-ui, sans-serif; color: #5a2d14; }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="status" role="status">Heating up the stove…</div>
+    <script>
+      const status = document.getElementById("status");
+      var Module = {
+        canvas: document.getElementById("canvas"),
+        onRuntimeInitialized() { status.remove(); },
+        onAbort() {
+          status.textContent = "Your Kitchen could not start. Please reload, or try a browser with WebGL.";
+          document.body.append(status);
+        },
+      };
+    </script>
+    {{{ SCRIPT }}}
+  </body>
+</html>
