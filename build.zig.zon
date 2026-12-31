@@ -1,0 +1,12 @@
+.{
+    .name = .your_kitchen,
+    .version = "0.0.0",
+    .fingerprint = 0x34e64a5b7e606452,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}
