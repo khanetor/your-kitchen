@@ -43,6 +43,8 @@ pub const Step = union(enum) {
     crack: Crack,
     skim: Skim,
     blend: Blend,
+    bake: Bake,
+    juice: Juice,
     plate: Plate,
 
     pub fn update(self: *Step, in: Input, dt: f32) void {
@@ -192,7 +194,7 @@ pub const Stir = struct {
     last: ?V = null,
     score: ?f32 = null,
 
-    pub const Look = enum { pot, pan, juicer };
+    pub const Look = enum { pot, pan, bowl };
     pub const slow = 0.5;
     pub const fast = 1.7;
     /// The pot is seen at an angle, so circles on it look squashed by this much.
@@ -288,6 +290,10 @@ pub const Fry = struct {
     pub const burning = 1.1;
     pub const burnt = 1.5;
 
+    fn doneness(cook: f32) f32 {
+        return grade(ready - cook, 0, 0.5) * grade(cook - burning, 0, burnt - burning);
+    }
+
     pub fn position(self: Fry, i: usize) V {
         const spots: []const V = switch (self.count) {
             1 => &.{.{ .x = 0, .y = 0 }},
@@ -307,7 +313,7 @@ pub const Fry = struct {
             piece.cook += dt / (self.seconds * (1 + 0.28 * @as(f32, @floatFromInt(i))));
             if (tapped != i and piece.cook < burnt) continue;
 
-            self.total += grade(ready - piece.cook, 0, 0.5) * grade(piece.cook - burning, 0, burnt - burning);
+            self.total += doneness(piece.cook);
             fx.burst(self.position(i), .init(255, 214, 120, 255), 10);
             piece.flip = 1;
             piece.side += 1;
@@ -549,6 +555,105 @@ pub const Blend = struct {
             self.running = false;
             self.score = @max(0, 1 - 0.3 * self.jams);
         }
+    }
+};
+
+/// Set the dial, then take the food out while it is golden.
+pub const Bake = struct {
+    look: Look,
+    food: Sprite,
+    /// Must be a setting the dial can stop at.
+    setting: f32,
+    seconds: f32 = 4,
+
+    dial: f32 = lowest,
+    held: bool = false,
+    on: bool = false,
+    cook: f32 = 0,
+    score: ?f32 = null,
+
+    pub const Look = enum { oven, air_fryer, toaster };
+    pub const knob: V = .{ .x = 965, .y = 335 };
+    pub const lowest = 60;
+    pub const highest = 260;
+
+    /// Degrees between dial stops. A toaster has six browning levels instead of temperatures.
+    pub fn notch(look: Look) f32 {
+        return if (look == .toaster) 40 else 10;
+    }
+
+    /// Clockwise from pointing right, in degrees. The gap in the dial is at the bottom.
+    pub fn angle(setting: f32) f32 {
+        return 135 + 270 * (setting - lowest) / (highest - lowest);
+    }
+
+    pub fn update(self: *Bake, in: Input, dt: f32) void {
+        if (self.score != null) return;
+        if (!self.on) {
+            if (in.pressed and in.pos.distance(knob) < 130) self.held = true;
+            if (!self.held) return;
+            if (in.down) {
+                self.dial = self.read(in.pos);
+                return;
+            }
+            self.held = false;
+            self.on = self.dial == self.setting;
+            return;
+        }
+        self.cook += dt / self.seconds;
+        // A tap this early would score nothing, so it is treated as an accident.
+        const taken = in.pressed and self.cook > 0.3;
+        if (taken or self.cook >= Fry.burnt) self.score = Fry.doneness(self.cook);
+    }
+
+    fn read(self: Bake, p: V) f32 {
+        const from = p.subtract(knob);
+        const turn = @mod(std.math.radiansToDegrees(std.math.atan2(from.y, from.x)) - 135, 360);
+        const sweep: f32 = if (turn <= 270) turn else if (turn < 315) 270 else 0;
+        const step = notch(self.look);
+        return lowest + @round(sweep / 270 * (highest - lowest) / step) * step;
+    }
+};
+
+/// Push each piece down the chute slowly.
+pub const Juice = struct {
+    fruit: Sprite,
+    color: Color,
+    count: u8 = 3,
+
+    done: u8 = 0,
+    depth: f32 = 0,
+    speed: f32 = 0,
+    clean: f32 = 0,
+    last: ?V = null,
+    score: ?f32 = null,
+
+    pub const top: V = .{ .x = 640, .y = 166 };
+    pub const travel = 90;
+    /// Chute lengths per second before the juicer starts to clog.
+    pub const fast = 0.8;
+
+    pub fn handle(self: Juice) V {
+        return top.add(.{ .x = 0, .y = travel * self.depth });
+    }
+
+    pub fn update(self: *Juice, in: Input, dt: f32) void {
+        if (self.score != null) return;
+        if (in.pressed and in.pos.distance(self.handle()) < 90) self.last = in.pos;
+        if (!in.down) self.last = null;
+        const moved = if (self.last) |last| std.math.clamp((in.pos.y - last.y) / travel, 0, 1 - self.depth) else 0;
+        if (self.last != null) self.last = in.pos;
+
+        self.speed += (moved / dt - self.speed) * (1 - @exp(-10 * dt));
+        self.depth += moved;
+        if (self.speed < fast) self.clean += moved;
+        if (self.depth < 1) return;
+
+        fx.burst(center.add(.{ .x = -145, .y = 95 }), self.color, 12);
+        self.depth = 0;
+        self.last = null;
+        self.done += 1;
+        if (self.done == self.count) self.score = @min(1, 1.15 * self.clean / @as(f32, @floatFromInt(self.count)));
     }
 };
 

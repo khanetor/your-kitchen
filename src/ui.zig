@@ -26,8 +26,8 @@ pub fn unload() void {
     rl.unloadFont(font);
 }
 
-const codepoints = blk: {
-    const extra = [_]i32{ 'ú', 'ò', 'ế', 'ở', '·', '–' };
+pub const codepoints = blk: {
+    const extra = [_]i32{ 'ú', 'ò', 'ế', 'ở', 'á', 'ì', 'ị', 'ư', 'ớ', '·', '°' };
     var chars: [95 + extra.len]i32 = undefined;
     for (0..95) |i| chars[i] = @as(i32, @intCast(i)) + 32;
     for (extra, 95..) |ch, i| chars[i] = ch;

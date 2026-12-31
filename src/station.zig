@@ -1,8 +1,10 @@
 //! Cooking workbench and live feedback for each mini-game.
+const std = @import("std");
 const rl = @import("raylib");
 const s = @import("steps.zig");
 const art = @import("sprites.zig");
 const ui = @import("ui.zig");
+const kit = @import("equipment.zig");
 const fx = @import("fx.zig");
 const V = s.V;
 const C = rl.Color;
@@ -26,6 +28,8 @@ pub fn hint(step: s.Step) [:0]const u8 {
         .crack => "Tap when the needle crosses the green zone.",
         .skim => "Hold and sweep up foam. Drag to the discard bowl when full.",
         .blend => "Hold to blend; release to cool before the motor hits the red.",
+        .bake => |v| if (v.on) "Tap to take it out when the needle is in the green." else "Turn the dial to the green mark, then let go.",
+        .juice => "Hold the handle and press down slowly. Rushing clogs the juicer.",
         .plate => "Drag each ingredient from the tray onto the marked spot.",
     };
 }
@@ -35,14 +39,16 @@ pub fn draw(step: s.Step, input: s.Input, active: bool) void {
         .chop => |v| chop(v, input, active),
         .pour => |v| pour(v),
         .marinate => |v| marinate(v),
-        .stir => |v| stir(v),
+        .stir => |v| stir(v, active),
         .heat => |v| heat(v),
-        .fry => |v| fry(v),
+        .fry => |v| fry(v, input, active),
         .coat => |v| coat(v),
         .brush => |v| brush(v, input, active),
         .crack => |v| crack(v),
         .skim => |v| skim(v),
         .blend => |v| blend(v),
+        .bake => |v| bake(v),
+        .juice => |v| juice(v),
         .plate => |v| plating(v, true),
     }
 }
@@ -50,6 +56,37 @@ pub fn draw(step: s.Step, input: s.Input, active: bool) void {
 fn progress(label: [:0]const u8, value: f32, color: C) void {
     ui.middle(label, c.x, 546, 23, ui.ink);
     ui.bar(.init(445, 580, 390, 12), value, color);
+}
+
+fn hold(tool: kit.Tool, at: V, turn: f32, tip: C) void {
+    art.push(at, 0.8, turn);
+    kit.utensil(tool, tip);
+    art.pop();
+}
+
+/// A pot or pan on the lit cooktop.
+fn onCooktop(kind: kit.Tool, w: f32, surface: C, flame: f32) void {
+    art.push(c, 1, 0);
+    kit.cooktop();
+    art.pop();
+    kit.cookware(kind, c, w, surface);
+    const base: f32 = if (kind == .pan or kind == .grill_pan) 22 else 42;
+    const t: f32 = @floatCast(rl.getTime());
+    for (0..15) |i| {
+        const f: f32 = @floatFromInt(i);
+        const angle = 0.4 + f * 0.167;
+        const size = flame * (0.7 + 0.3 * @sin(t * 16 + f * 2));
+        if (size < 0.05) continue;
+        const x = c.x + @cos(angle) * w * 0.97;
+        const y = c.y + base + @sin(angle) * w * s.Stir.squash;
+        oval(x, y - size * 6, 9, 5 + size * 15, art.mix(rgb(0x4b8fe0), rgb(0xff8f2e), size));
+        oval(x, y - size * 2, 4, 3 + size * 7, rgb(0xffe08a));
+    }
+}
+
+fn onCounter(p: V, w: f32, surface: C) void {
+    oval(p.x, p.y + w * s.Stir.squash + 34, w + 22, 22, rgb(0xb67d58).fade(0.23));
+    kit.cookware(.bowl, p, w, surface);
 }
 
 fn board(w: f32, h: f32) void {
@@ -102,11 +139,7 @@ fn chop(v: s.Chop, input: s.Input, active: bool) void {
         }
     }
     if (active and input.down) {
-        art.push(input.pos, 0.75, -25);
-        box(3, -13, 100, 31, 0.26, rgb(0xd4e4e9));
-        line(9, 11, 89, 11, 4, .white);
-        box(-58, -13, 65, 24, 0.45, ui.ink);
-        art.pop();
+        hold(.knife, input.pos, 28, .white);
     }
     var buf: [48]u8 = undefined;
     progress(ui.format(&buf, "{d} / {d} slices", .{ v.done, v.cuts }), @as(f32, @floatFromInt(v.done)) / @as(f32, @floatFromInt(v.cuts)), ui.teal);
@@ -117,19 +150,14 @@ fn pour(v: s.Pour) void {
     const top = 209;
     const w = 212;
     const h = 282;
-    box(x + w - 10, 253, 89, 136, 0.46, rgb(0xa5d5d0));
-    box(x + w + 6, 270, 55, 101, 0.42, ui.cream);
-    box(x - 10, top - 10, w + 20, h + 20, 0.23, rgb(0xa5d5d0));
-    box(x, top, w, h, 0.16, rgb(0xe3f2e4));
+    art.push(c, 1, 0);
+    kit.jug();
+    art.pop();
     var base: f32 = 0;
     for (v.tops[0..v.liquids.len], v.liquids) |level, liquid| {
         if (level <= base) break;
         box(x, top + h * (1 - level), w, h * (level - base), 0, liquid.color);
         base = level;
-    }
-    for (1..10) |i| {
-        const y = top + h * @as(f32, @floatFromInt(i)) / 10;
-        line(x + 10, y, x + 38, y, 3, ui.teal.fade(0.5));
     }
     if (v.i < v.liquids.len) {
         const y = top + h * (1 - v.target());
@@ -146,23 +174,8 @@ fn pour(v: s.Pour) void {
     oval(c.x, top, w / 2 - 4, 7, rgb(0xe3f2e4));
 }
 
-fn pot(p: V, w: f32, surface: C, pan: bool) void {
-    const h = w * 0.62;
-    oval(p.x, p.y + h + 37, w + 34, 25, rgb(0xb67d58).fade(0.23));
-    if (pan) {
-        line(p.x + w * 0.83, p.y - 14, p.x + w + 142, p.y - 75, 29, rgb(0x36454b));
-    } else {
-        box(p.x - w - 47, p.y - 19, 77, 38, 0.55, rgb(0x386766));
-        box(p.x + w - 30, p.y - 19, 77, 38, 0.55, rgb(0x386766));
-    }
-    oval(p.x, p.y + (if (pan) @as(f32, 24) else 53), w, h, if (pan) rgb(0x384850) else rgb(0x397b77));
-    oval(p.x, p.y, w, h, if (pan) rgb(0x60737a) else rgb(0x6eb4a6));
-    oval(p.x, p.y, w - 13, h - 10, surface);
-    oval(p.x - w * 0.38, p.y - h * 0.52, w * 0.24, 8, art.mix(surface, .white, 0.25));
-}
-
 fn marinate(v: s.Marinate) void {
-    pot(.init(537, c.y), 213, rgb(0xbb763e), false);
+    onCounter(.init(537, c.y), 213, rgb(0xbb763e));
     v.food.draw(.init(459, c.y + 15), 1, -14, 0);
     v.food.draw(.init(605, c.y - 24), 1, 18, 0);
     const pos = V.init(923, 332);
@@ -183,23 +196,22 @@ fn marinate(v: s.Marinate) void {
     progress(ui.format(&buf, "{d} / {d} min", .{ @as(u32, @intFromFloat(@round(v.time))), @as(u32, @intFromFloat(v.minutes)) }), v.time / v.minutes, ui.teal);
 }
 
-fn stir(v: s.Stir) void {
+fn stir(v: s.Stir, active: bool) void {
     const color = art.mix(v.from, v.to, v.progress());
-    pot(c, 250, color, v.look == .pan);
+    switch (v.look) {
+        .pot => onCooktop(.pot, 225, color, 0.4),
+        .pan => onCooktop(.pan, 235, color, 0.6),
+        .bowl => onCounter(c, 225, color),
+    }
     rl.drawEllipseLinesEx(c, 188, 188 * s.Stir.squash, 3, ui.white.fade(0.7));
     for (0..8) |i| {
         const angle = @as(f32, @floatFromInt(i)) * 0.7854;
         dot(c.x + @cos(angle) * 188, c.y + @sin(angle) * 188 * s.Stir.squash, 5, ui.white);
     }
     const at = c.add(.init(@cos(v.angle) * 157, @sin(v.angle) * 157 * s.Stir.squash));
-    if (v.look == .juicer) {
-        art.Sprite.orange.draw(at, 1.22, v.angle * 57.3, 1);
-    } else {
-        line(at.x, at.y, at.x + 82, at.y - 97, 19, rgb(0xab673e));
-        oval(at.x, at.y, 28, 18, rgb(0xe8b172));
-    }
-    ui.middle("STIRRING SPEED", c.x, 538, 22, ui.ink);
-    ui.meter(.init(445, 575, 390, 15), @min(1, v.pace / 2.2), (s.Stir.fast + s.Stir.slow) / 4.4, (s.Stir.fast - s.Stir.slow) / 4.4);
+    if (active) hold(kit.needed(.{ .stir = v }), at, 38, .white);
+    ui.middle("STIRRING SPEED", c.x, 546, 22, ui.ink);
+    ui.meter(.init(445, 580, 390, 14), @min(1, v.pace / 2.2), (s.Stir.fast + s.Stir.slow) / 4.4, (s.Stir.fast - s.Stir.slow) / 4.4);
     ui.text("MIXED", 943, 368, 22, ui.ink);
     ui.bar(.init(943, 404, 166, 14), v.progress(), ui.teal);
 }
@@ -223,35 +235,23 @@ fn heat(v: s.Heat) void {
         .noodles => rgb(0xe3c996),
         .curry => rgb(0xb66a37),
     };
-    box(365, 408, 550, 106, 0.3, rgb(0x59696b));
-    oval(c.x, 465, 215, 26, rgb(0x34464c));
-    for (0..11) |i| {
-        const f: f32 = @floatFromInt(i);
-        const intensity = v.flame * (0.65 + 0.35 * @sin(@as(f32, @floatCast(rl.getTime())) * 16 + f));
-        oval(c.x + (f - 5) * 36, 473 - intensity * 20, 12, 6 + intensity * 31, art.mix(rgb(0x78a4d6), rgb(0xffa938), intensity));
-    }
-    pot(c, 231, surface, false);
+    onCooktop(.pot, 225, surface, v.flame);
     bubbles(c, 224, @intFromFloat(v.heat * 32), rgb(0xffe3b4));
     if (v.heat > 0.25) fx.steam(.init(c.x, c.y - 44), 170, v.heat * 18);
-    ui.middle("TEMPERATURE", c.x, 535, 22, ui.ink);
-    ui.meter(.init(445, 574, 390, 16), v.heat, v.zone, s.Heat.half_zone);
+    ui.middle("TEMPERATURE", c.x, 546, 22, ui.ink);
+    ui.meter(.init(445, 580, 390, 14), v.heat, v.zone, s.Heat.half_zone);
     ui.text(if (v.look == .noodles) "BOILED" else "SIMMERED", 944, 367, 22, ui.ink);
     ui.bar(.init(944, 402, 165, 14), v.held / v.seconds, ui.teal);
 }
 
-fn fry(v: s.Fry) void {
+fn fry(v: s.Fry, input: s.Input, active: bool) void {
     const surface = switch (v.look) {
         .oil => rgb(0xe9ac4c),
         .pan => rgb(0x4a575b),
         .grill => rgb(0x3c494c),
     };
-    pot(c, 259, surface, true);
-    if (v.look == .grill) for (0..9) |i| {
-        const y = @as(f32, @floatFromInt(i)) * 27 - 108;
-        const w = 229 - @abs(y) * 0.5;
-        line(c.x - w, c.y + y, c.x + w, c.y + y, 5, rgb(0x687679));
-    };
-    if (v.look == .oil and v.out < v.count) bubbles(c, 245, 28, rgb(0xffefb0));
+    onCooktop(kit.needed(.{ .fry = v }), 240, surface, 0.6);
+    if (v.look == .oil and v.out < v.count) bubbles(c, 226, 28, rgb(0xffefb0));
     for (v.pieces[0..v.count], 0..) |p, i| {
         const pos = v.position(i);
         const scale: f32 = if (v.count > 2) 0.84 else 1.06;
@@ -268,6 +268,7 @@ fn fry(v: s.Fry) void {
         rl.drawRing(pos, size, size + 6, -90, -90 + @min(p.cook, s.Fry.burnt) / s.Fry.burnt * 360, 38, color);
         if (v.sides > 1) dot(pos.x + 48, pos.y - 41, 8, if (p.side == 0) ui.paper else ui.teal);
     }
+    if (active) hold(if (v.look == .pan) .spatula else .tongs, input.pos, 35, .white);
     var buf: [32]u8 = undefined;
     progress(ui.format(&buf, "{d} / {d} ready", .{ v.out, v.count }), @as(f32, @floatFromInt(v.out)) / @as(f32, @floatFromInt(v.count)), ui.teal);
 }
@@ -280,8 +281,8 @@ fn coat(v: s.Coat) void {
         box(p.x - r.x / 2, p.y - r.y / 2, r.x, r.y, 0.23, if (i == v.next) ui.teal else rgb(0xe4c0a1));
         box(p.x - r.x / 2 + 10, p.y - r.y / 2 + 10, r.x - 20, r.y - 20, 0.22, tray.color);
         if (tray.crumbs) for (0..37) |j| {
-            const x: f32 = @floatFromInt(j * 71 % 226);
-            const y: f32 = @floatFromInt(j * 53 % 155);
+            const x = @mod(@as(f32, @floatFromInt(j)) * 0.7549, 1) * 226;
+            const y = @mod(@as(f32, @floatFromInt(j)) * 0.5698, 1) * 155;
             oval(p.x - 112 + x, p.y - 77 + y, 5, 3, rgb(0xffdb93));
         };
         var buf: [64]u8 = undefined;
@@ -291,6 +292,7 @@ fn coat(v: s.Coat) void {
     oval(s.Coat.rest.x, s.Coat.rest.y + 7, 115, 52, rgb(0xdab08b));
     oval(s.Coat.rest.x, s.Coat.rest.y, 115, 52, ui.paper);
     v.food.draw(v.pos, 1, -7, 0.25);
+    if (v.held) hold(.tongs, v.pos, 35, .white);
     ui.text("COATING", 897, 509, 22, ui.ink);
     ui.bar(.init(897, 543, 223, 13), v.cover, ui.teal);
 }
@@ -309,21 +311,18 @@ fn brush(v: s.Brush, input: s.Input, active: bool) void {
         } else dot(p.x, p.y, 4, rgb(0xffd1a3));
     }
     if (active and input.down) {
-        art.push(input.pos, 1, -34);
-        line(0, 0, 93, -108, 18, rgb(0x965b3d));
-        box(-26, -17, 52, 39, 0.38, v.glaze);
-        art.pop();
+        hold(.brush, input.pos, 38, v.glaze);
     }
     progress("GLAZE LEFT", v.sauce, v.glaze);
 }
 
 fn crack(v: s.Crack) void {
-    pot(.init(c.x, 402), 191, rgb(0xffcd62), false);
+    onCounter(.init(c.x, 385), 185, rgb(0xffcd62));
     for (0..v.done) |i| {
         const x = c.x + (@as(f32, @floatFromInt(i)) - 1) * 72;
-        oval(x, 402, 39, 23, rgb(0xffe6a0));
-        dot(x, 394, 18, rgb(0xffaa33));
-        if (v.results[i] < 0.9) dot(x + 21, 408, 5, ui.paper);
+        oval(x, 392, 39, 23, rgb(0xffe6a0));
+        dot(x, 384, 18, rgb(0xffaa33));
+        if (v.results[i] < 0.9) dot(x + 21, 398, 5, ui.paper);
     }
     if (v.open > 0) {
         const shift = (0.9 - v.open) * 88;
@@ -336,12 +335,12 @@ fn crack(v: s.Crack) void {
         oval(c.x - 21, 243, 11, 22, rgb(0xfffff1));
     }
     var buf: [32]u8 = undefined;
-    ui.middle(ui.format(&buf, "{d} / {d} eggs", .{ v.done, v.eggs }), c.x, 535, 25, ui.ink);
-    ui.meter(.init(445, 574, 390, 16), v.needle(), 0.5, s.Crack.half_zone);
+    ui.middle(ui.format(&buf, "{d} / {d} eggs", .{ v.done, v.eggs }), c.x, 546, 23, ui.ink);
+    ui.meter(.init(445, 580, 390, 14), v.needle(), 0.5, s.Crack.half_zone);
 }
 
 fn skim(v: s.Skim) void {
-    pot(c, 238, rgb(0xbe8047), false);
+    onCooktop(.pot, 228, rgb(0xbe8047), 0.3);
     for (v.foam, 0..) |foam, i| {
         if (!foam) continue;
         const p = v.foamPosition(i);
@@ -353,8 +352,7 @@ fn skim(v: s.Skim) void {
     oval(b.x, b.y, 87, 48, ui.paper);
     oval(b.x, b.y, 75, 36, rgb(0xe7c5a6));
     ui.middle("DISCARD", b.x, b.y + 80, 22, ui.ink);
-    line(v.pos.x, v.pos.y, v.pos.x + 70, v.pos.y - 83, 16, rgb(0x708a8c));
-    oval(v.pos.x, v.pos.y, 31, 19, rgb(0xd1e4dc));
+    hold(.ladle, v.pos, 38, .white);
     for (0..v.ladle) |i| dot(v.pos.x - 18 + @as(f32, @floatFromInt(i)) * 9, v.pos.y, 8, rgb(0xffe4ae));
     var buf: [72]u8 = undefined;
     progress(ui.format(&buf, "{d} foam left  ·  Ladle {d}/{d}", .{ v.left, v.ladle, s.Skim.capacity }), v.time / s.Skim.seconds, ui.teal);
@@ -362,21 +360,67 @@ fn skim(v: s.Skim) void {
 
 fn blend(v: s.Blend) void {
     const t: f32 = @floatCast(rl.getTime());
-    const shake = if (v.running) @sin(t * 56) * 4 else 0;
-    const x = c.x + shake;
-    box(x - 120, 450, 240, 70, 0.46, rgb(0x3c7070));
-    box(x - 109, 226, 218, 233, 0.22, rgb(0xa4d2c6));
-    box(x - 95, 241, 190, 206, 0.19, rgb(0xe1f6df));
-    const color = art.mix(v.from, v.to, v.smooth);
-    box(x - 95, 291, 190, 155, 0.25, color);
-    oval(x, 295, 94, 16, art.mix(color, .white, 0.34));
-    if (v.running) bubbles(.init(x, 339), 95, 14, ui.white);
-    box(x - 119, 211, 238, 35, 0.42, ui.teal);
-    box(x - 44, 191, 88, 27, 0.6, ui.teal);
-    dot(x, 483, 13, if (v.jammed) ui.pink else if (v.running) ui.green else ui.cream);
+    const at = c.add(.init(if (v.running) @sin(t * 56) * 4 else 0, 0));
+    art.push(at, 1, 0);
+    kit.blender(art.mix(v.from, v.to, v.smooth), if (v.jammed) ui.pink else if (v.running) ui.green else ui.cream);
+    art.pop();
+    if (v.running) bubbles(at.subtract(.init(0, 6)), 95, 14, ui.white);
     ui.text(if (v.jammed) "COOLING DOWN" else "MOTOR HEAT", 901, 335, 23, if (v.jammed) rgb(0xa43532) else ui.ink);
     ui.bar(.init(901, 372, 200, 15), v.motor, if (v.motor >= 0.78) ui.pink else ui.orange);
     progress("SMOOTHNESS", v.smooth, ui.teal);
+}
+
+fn bake(v: s.Bake) void {
+    art.push(.init(520, 340), 1.05, 0);
+    const shown = 0.5 + 0.5 * v.cook;
+    const on = v.on and v.score == null;
+    switch (v.look) {
+        .oven => kit.oven(v.food, shown, on),
+        .air_fryer => kit.airFryer(v.food, shown, on),
+        .toaster => kit.toaster(v.food, shown, on),
+    }
+    art.pop();
+
+    const knob = s.Bake.knob;
+    const step = s.Bake.notch(v.look);
+    dot(knob.x, knob.y + 9, 88, rgb(0x985d3f));
+    dot(knob.x, knob.y, 88, ui.teal);
+    dot(knob.x, knob.y, 60, ui.paper);
+    const mark = s.Bake.angle(v.setting);
+    rl.drawRing(knob, 62, 86, mark - 7, mark + 7, 12, ui.green);
+    var stop: f32 = s.Bake.lowest;
+    while (stop <= s.Bake.highest) : (stop += @max(step, 20)) {
+        const a = std.math.degreesToRadians(s.Bake.angle(stop));
+        dot(knob.x + @cos(a) * 74, knob.y + @sin(a) * 74, 4, ui.cream);
+    }
+    const a = std.math.degreesToRadians(s.Bake.angle(v.dial));
+    line(knob.x, knob.y, knob.x + @cos(a) * 50, knob.y + @sin(a) * 50, 13, ui.pink);
+    dot(knob.x, knob.y, 14, ui.ink);
+    var goal_buf: [32]u8 = undefined;
+    var dial_buf: [32]u8 = undefined;
+    ui.middle(setting(&goal_buf, "SET TO", v.look, v.setting), knob.x, 196, 27, ui.ink);
+    ui.middle(setting(&dial_buf, "NOW", v.look, v.dial), knob.x, 436, 27, if (v.dial == v.setting) ui.teal else ui.muted);
+    if (!v.on) return;
+    ui.middle("BROWNING", c.x, 546, 22, ui.ink);
+    ui.meter(.init(445, 580, 390, 14), @min(1, v.cook / s.Fry.burnt), (s.Fry.ready + s.Fry.burning) / (2.0 * s.Fry.burnt), (s.Fry.burning - s.Fry.ready) / (2.0 * s.Fry.burnt));
+}
+
+fn setting(buf: []u8, label: []const u8, look: s.Bake.Look, value: f32) [:0]const u8 {
+    const step = s.Bake.notch(look);
+    if (look == .toaster) return ui.format(buf, "{s} LEVEL {d}", .{ label, @as(u32, @intFromFloat((value - s.Bake.lowest) / step)) + 1 });
+    return ui.format(buf, "{s} {d}°C", .{ label, @as(u32, @intFromFloat(value)) });
+}
+
+fn juice(v: s.Juice) void {
+    const shake: f32 = if (v.speed > s.Juice.fast) @sin(@as(f32, @floatCast(rl.getTime())) * 60) * 4 else 0;
+    art.push(c.add(.init(shake, 0)), 1, 0);
+    kit.slowJuicer(v);
+    art.pop();
+    var buf: [32]u8 = undefined;
+    ui.text(ui.format(&buf, "{d} / {d} pressed", .{ v.done, v.count }), 901, 335, 25, ui.ink);
+    ui.bar(.init(901, 372, 200, 14), (@as(f32, @floatFromInt(v.done)) + v.depth) / @as(f32, @floatFromInt(v.count)), ui.teal);
+    ui.middle(if (v.speed > s.Juice.fast) "TOO FAST!" else "PRESSING SPEED", c.x, 546, 22, if (v.speed > s.Juice.fast) rgb(0xa43532) else ui.ink);
+    ui.meter(.init(445, 580, 390, 14), @min(1, v.speed / 2), s.Juice.fast / 4.0, s.Juice.fast / 4.0);
 }
 
 pub fn plating(v: s.Plate, interactive: bool) void {

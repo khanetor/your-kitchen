@@ -19,6 +19,9 @@
     <script>
       const loading = document.getElementById("status");
       const canvas = document.getElementById("canvas");
+      // Without this the page colour shows through every shadow and puff of steam.
+      const getContext = canvas.getContext;
+      canvas.getContext = (type, options) => getContext.call(canvas, type, { ...options, alpha: false });
       let mouse = null;
       canvas.addEventListener("pointerdown", (event) => {
         if (event.pointerType !== "mouse" || event.button !== 0) return;

@@ -85,6 +85,7 @@ pub const book = [_]Recipe{
         .{ .title = "Marinate the chicken", .step = .{ .marinate = .{ .food = .chicken, .minutes = 30 } } },
         .{ .title = "Coat in potato starch", .step = .{ .coat = .{ .food = .chicken, .trays = &.{.{ .name = "Potato starch", .color = rgb(0xffeedb) }} } } },
         .{ .title = "Fry the karaage", .step = .{ .fry = .{ .look = .oil, .food = .chicken, .count = 5 } } },
+        .{ .title = "Crisp in the air fryer", .step = .{ .bake = .{ .look = .air_fryer, .food = .chicken, .setting = 220, .seconds = 3.5 } } },
         plate(.plate, &.{ item(.leaf, -120, 14, 1, 0), item(.chicken, -47, -20, 0.94, -15), item(.chicken, 26, 27, 1, 12), item(.chicken, 76, -29, 0.95, -21), item(.lemon, 143, 39, 0.6, 15) }),
     } },
     .{ .title = "Bún Bò Huế", .country = .vietnam, .kind = .soup, .art = .spicy_soup, .steps = &.{
@@ -99,10 +100,21 @@ pub const book = [_]Recipe{
         .{ .title = "Boil the rice noodles", .step = .{ .heat = .{ .look = .noodles } } },
         plate(.bowl, &.{ item(.pho, 0, 0, 1.5, 0), item(.beef, 44, -27, 0.82, -21), item(.leaf, -75, 24, 0.8, 12), item(.lime, 112, 37, 0.52, 4) }),
     } },
+    .{ .title = "Bánh Mì Thịt Nướng", .country = .vietnam, .kind = .breakfast, .art = .banh_mi, .steps = &.{
+        .{ .title = "Mix the marinade", .step = .{ .pour = .{ .liquids = &.{
+            .{ .name = "Fish sauce", .color = rgb(0xb8652b), .amount = 0.26 }, .{ .name = "Honey", .color = rgb(0xf5b335), .amount = 0.2 }, .{ .name = "Lemongrass oil", .color = rgb(0xd8d873), .amount = 0.16 },
+        } } } },
+        .{ .title = "Marinate the pork", .step = .{ .marinate = .{ .food = .pork, .minutes = 45 } } },
+        .{ .title = "Slice the carrot and daikon", .step = .{ .chop = .{ .food = art.carrot, .cuts = 6 } } },
+        .{ .title = "Grill the pork", .step = .{ .fry = .{ .look = .grill, .food = .pork, .count = 3, .sides = 2, .seconds = 3.5 } } },
+        .{ .title = "Toast the baguette", .step = .{ .bake = .{ .look = .toaster, .food = .baguette, .setting = 180 } } },
+        plate(.plate, &.{ item(.baguette, 0, 22, 1.6, -6), item(.pork, -74, 14, 0.95, -14), item(.pork, 40, 4, 0.95, -14), item(.pickles, -14, -12, 1.25, -6), item(.leaf, 98, -16, 0.75, -10), item(.chili, -122, 14, 0.6, 0) }),
+    } },
     .{ .title = "Seared Salmon", .country = .usa, .kind = .seafood, .art = .fillet, .steps = &.{
         .{ .title = "Portion the fillet", .step = .{ .chop = .{ .food = art.salmon, .cuts = 2 } } },
         .{ .title = "Brush with lemon butter", .step = .{ .brush = .{ .food = .fillet, .glaze = rgb(0xffbf63) } } },
         .{ .title = "Sear both sides", .step = .{ .fry = .{ .look = .pan, .food = .fillet, .count = 2, .sides = 2 } } },
+        .{ .title = "Finish in the oven", .step = .{ .bake = .{ .look = .oven, .food = .fillet, .setting = 200 } } },
         plate(.plate, &.{ item(.leaf, -140, -2, 0.9, -30), item(.fillet, -27, 6, 1.25, -12), item(.lemon, 120, 34, 0.7, 10) }),
     } },
     .{ .title = "Japanese Eel Rice", .country = .japan, .kind = .rice, .art = .eel, .steps = &.{
@@ -115,6 +127,7 @@ pub const book = [_]Recipe{
     } },
     .{ .title = "Omurice", .country = .japan, .kind = .breakfast, .art = .omelet, .steps = &.{
         .{ .title = "Crack the eggs", .step = .{ .crack = .{} } },
+        .{ .title = "Whisk the eggs", .step = .{ .stir = .{ .look = .bowl, .from = rgb(0xffb02e), .to = rgb(0xffdc72), .turns = 5 } } },
         .{ .title = "Stir-fry the rice", .step = .{ .stir = .{ .look = .pan, .from = rgb(0xffdfaa), .to = rgb(0xf69855), .turns = 5 } } },
         .{ .title = "Cook the omelet", .step = .{ .fry = .{ .look = .pan, .food = .omelet, .count = 1, .seconds = 4.5 } } },
         plate(.plate, &.{ item(.rice, 0, 24, 1.3, 0), item(.omelet, -11, 8, 1.45, -8), item(.leaf, 146, -22, 0.65, 18) }),
@@ -136,7 +149,7 @@ pub const book = [_]Recipe{
     } },
     .{ .title = "Agua de Naranja", .country = .mexico, .kind = .juice, .art = .orange_juice, .steps = &.{
         .{ .title = "Halve the oranges", .step = .{ .chop = .{ .food = art.orange, .cuts = 3 } } },
-        .{ .title = "Twist the oranges on the juicer", .step = .{ .stir = .{ .look = .juicer, .from = rgb(0xf58a27), .to = rgb(0xffcd55), .turns = 6 } } },
+        .{ .title = "Press the oranges", .step = .{ .juice = .{ .fruit = .orange, .color = rgb(0xffa833) } } },
         .{ .title = "Add juice and water", .step = .{ .pour = .{ .liquids = &.{
             .{ .name = "Orange juice", .color = rgb(0xffa833), .amount = 0.47 }, .{ .name = "Cold water", .color = rgb(0xa5e3f6), .amount = 0.27 },
         } } } },
@@ -163,6 +176,11 @@ comptime {
                 if (max_fill > 1) @compileError("Pour targets overflow the jug");
             },
             .fry => |f| if (f.count == 0 or f.count > f.pieces.len or f.sides == 0 or f.seconds <= 0) @compileError("Invalid fry settings"),
+            .bake => |b| {
+                const stop = (b.setting - s.Bake.lowest) / s.Bake.notch(b.look);
+                if (stop < 1 or b.setting > s.Bake.highest or stop != @round(stop)) @compileError("The dial cannot stop at this setting");
+            },
+            .juice => |j| if (j.count == 0) @compileError("Nothing to juice"),
             .crack => |c| if (c.eggs == 0 or c.eggs > c.results.len) @compileError("Invalid egg count"),
             .plate => |p| if (p.items.len == 0 or p.items.len > s.Plate.max_items) @compileError("Invalid plate item count"),
             .coat => |c| if (c.trays.len < 1 or c.trays.len > 3) @compileError("Invalid tray count"),

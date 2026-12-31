@@ -1,6 +1,9 @@
 const std = @import("std");
+const rl = @import("raylib");
 const s = @import("steps.zig");
 const art = @import("sprites.zig");
+const kit = @import("equipment.zig");
+const ui = @import("ui.zig");
 const recipes = @import("recipes.zig").book;
 const expect = std.testing.expect;
 const dt = 1.0 / 60.0;
@@ -11,6 +14,11 @@ fn drag(at: s.V) s.Input {
 
 fn tap(at: s.V) s.Input {
     return .{ .pos = at, .down = true, .pressed = true };
+}
+
+fn dialAt(setting: f32) s.V {
+    const angle = std.math.degreesToRadians(s.Bake.angle(setting));
+    return s.Bake.knob.add(.init(@cos(angle) * 70, @sin(angle) * 70));
 }
 
 fn move(step: *s.Step, frame: usize) void {
@@ -51,6 +59,13 @@ fn move(step: *s.Step, frame: usize) void {
             }
         },
         .blend => |v| step.update(.{ .down = frame == 0 or if (v.running) v.motor < 0.76 else v.motor < 0.14 }, dt),
+        .bake => |v| step.update(if (v.on)
+            .{ .pressed = v.cook >= 0.9 }
+        else if (v.dial != v.setting)
+            tap(dialAt(v.setting))
+        else
+            .{ .released = true, .pos = dialAt(v.setting) }, dt),
+        .juice => |v| step.update(if (v.last) |last| drag(last.add(.init(0, 1))) else tap(v.handle()), dt),
         .plate => |v| {
             const item = v.items[v.i];
             const at = s.center.add(.init(item.x, item.y));
@@ -151,4 +166,60 @@ test "star rating boundaries" {
     try std.testing.expectEqual(@as(u8, 2), s.stars(0.6));
     try std.testing.expectEqual(@as(u8, 2), s.stars(0.89));
     try std.testing.expectEqual(@as(u8, 3), s.stars(0.9));
+}
+
+test "every tool has its own place and at least one recipe that needs it" {
+    var used: std.EnumSet(kit.Tool) = .empty;
+    for (recipes) |recipe| {
+        for (recipe.steps) |course| used.insert(kit.needed(course.step));
+    }
+    for (std.enums.values(kit.Tool)) |tool| {
+        const r = tool.area();
+        try std.testing.expectEqual(tool, kit.Tool.at(.init(r.x + r.width / 2, r.y + r.height / 2)).?);
+        try expect(r.x >= 0 and r.x + r.width <= 1280 and r.y >= 124 and r.y + r.height <= 607);
+        for (std.enums.values(kit.Tool)) |other| {
+            if (tool != other) try expect(!rl.checkCollisionRecs(r, other.area()));
+        }
+        if (!used.contains(tool)) {
+            std.debug.print("Nothing uses the {s}\n", .{tool.name()});
+            return error.UnusedTool;
+        }
+    }
+}
+
+test "the font covers every recipe title" {
+    for (recipes) |recipe| {
+        var letters = (try std.unicode.Utf8View.init(recipe.title)).iterator();
+        while (letters.nextCodepoint()) |letter| {
+            if (std.mem.indexOfScalar(i32, &ui.codepoints, letter) == null) {
+                std.debug.print("No glyph for {u} in {s}\n", .{ letter, recipe.title });
+                return error.MissingGlyph;
+            }
+        }
+    }
+}
+
+test "the dial waits for the right setting, ignores early taps and burns forgotten food" {
+    var step = s.Step{ .bake = .{ .look = .oven, .food = .fillet, .setting = 200 } };
+    step.update(tap(dialAt(120)), dt);
+    step.update(.{ .released = true, .pos = dialAt(120) }, dt);
+    try std.testing.expectEqual(@as(f32, 120), step.bake.dial);
+    try expect(!step.bake.on);
+    step.update(tap(dialAt(200)), dt);
+    step.update(.{ .released = true, .pos = dialAt(200) }, dt);
+    try expect(step.bake.on);
+    step.update(tap(s.center), dt);
+    try expect(step.score() == null);
+    for (0..600) |_| step.update(.{}, dt);
+    try std.testing.expectEqual(@as(?f32, 0), step.score());
+}
+
+test "slamming the slow juicer scores poorly but still finishes" {
+    var step = s.Step{ .juice = .{ .fruit = .orange, .color = .orange } };
+    for (0..200) |frame| {
+        const y = @as(f32, @floatFromInt(frame % 6)) * 40;
+        const at = s.Juice.top.add(.init(0, y));
+        step.update(if (frame % 6 == 0) tap(at) else drag(at), dt);
+    }
+    try expect(step.score() != null and step.score().? < 0.6);
 }

@@ -6,6 +6,7 @@ const s = @import("steps.zig");
 const art = @import("sprites.zig");
 const ui = @import("ui.zig");
 const station = @import("station.zig");
+const kit = @import("equipment.zig");
 const fx = @import("fx.zig");
 const book = kitchen.book;
 const rgb = art.rgb;
@@ -27,7 +28,8 @@ var best: [book.len]u8 = @splat(0);
 var page: usize = 0;
 var country_filter: usize = 0;
 var kind_filter: usize = 0;
-var starting = false;
+var picked: ?kit.Tool = null;
+var wrong: ?kit.Tool = null;
 var wait: f32 = 0;
 
 pub fn main() !void {
@@ -209,7 +211,8 @@ fn start(index: usize) void {
 
 fn prepare() void {
     step = book[chosen].steps[course].step;
-    starting = false;
+    picked = null;
+    wrong = null;
     screen = .ready;
 }
 
@@ -235,7 +238,7 @@ fn bench() void {
 fn drawKitchen(in: s.Input) void {
     const recipe = book[chosen];
     bench();
-    station.draw(step, in, screen == .cooking);
+    if (screen == .ready) drawShelf(in) else station.draw(step, in, screen == .cooking);
     fx.draw();
     ui.middle(recipe.title, 640, 11, 28, ui.teal);
     ui.middle(recipe.steps[course].title, 640, 43, 46, ui.ink);
@@ -252,13 +255,7 @@ fn drawKitchen(in: s.Input) void {
         ui.middle(station.hint(step), 640, 642, 30, ui.ink);
         return;
     }
-    if (screen == .ready) {
-        ui.middle(station.hint(step), 640, 610, 26, ui.ink);
-        if (button(action, "Start step  >", in, true)) starting = true;
-        if ((starting and in.released and rl.checkCollisionPointRec(in.pos, action)) or rl.isKeyPressed(.enter)) screen = .cooking;
-        if (!in.down) starting = false;
-        return;
-    }
+    if (screen == .ready) return;
 
     const score = step.score().?;
     ui.middle(ui.format(&buf, "{s}   ·   {d}%", .{ if (score >= 0.9) "Great work!" else if (score >= 0.6) "Nicely done!" else "Room to improve!", percent(score) }), 640, 609, 27, ui.ink);
@@ -273,6 +270,28 @@ fn drawKitchen(in: s.Input) void {
             prepare();
         }
     }
+}
+
+/// Every step starts by picking the right tool. It is used on release, so the tap never reaches the step.
+fn drawShelf(in: s.Input) void {
+    const tool = kit.needed(step);
+    const hover = kit.Tool.at(in.pos);
+    kit.shelf(hover, if (wrong != null) tool else null);
+
+    var buf: [80]u8 = undefined;
+    const message = if (wrong) |other|
+        ui.format(&buf, "That's the {s}. You need the {s}.", .{ other.name(), tool.name() })
+    else
+        ui.format(&buf, "Use the {s}", .{tool.name()});
+    ui.middle(message, 640, 614, 38, ui.ink);
+    ui.middle(station.hint(step), 640, 664, 26, ui.muted);
+
+    if (in.pressed) picked = hover;
+    if (rl.isKeyPressed(.enter)) screen = .cooking;
+    if (!in.released) return;
+    defer picked = null;
+    if (hover == null or hover != picked) return;
+    if (hover == tool) screen = .cooking else wrong = hover;
 }
 
 fn percent(score: f32) u32 {

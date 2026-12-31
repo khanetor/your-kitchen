@@ -60,7 +60,13 @@ pub const avocado: Loaf = .{ .skin = rgb(0x3a7448), .inside = rgb(0xbdd968), .de
 pub const orange: Loaf = .{ .skin = rgb(0xeb7b20), .inside = rgb(0xffad37), .detail = rgb(0xffd770) };
 pub const mango: Loaf = .{ .skin = rgb(0xf28c38), .inside = rgb(0xffc641), .detail = rgb(0xffe78d) };
 
+pub const carrot: Loaf = .{ .skin = rgb(0xd9672a), .inside = rgb(0xff9a45), .detail = rgb(0xfff3dc) };
+
 pub const Sprite = enum {
+    banh_mi,
+    baguette,
+    pork,
+    pickles,
     sashimi,
     fillet,
     cutlet,
@@ -87,21 +93,57 @@ pub const Sprite = enum {
         push(p, scale, rotation);
         defer pop();
         switch (self) {
-            .sashimi, .fillet, .beef, .eel => {
+            .sashimi, .fillet, .beef, .eel, .pork => {
                 const fish = switch (self) {
                     .eel => Loaf{ .skin = rgb(0x783529), .inside = rgb(0xc9764c), .detail = rgb(0xfabb73), .striped = true },
+                    .pork => Loaf{ .skin = rgb(0x7d3a22), .inside = rgb(0xbf6a34), .detail = rgb(0x6b2f1e), .striped = true },
+                    .fillet => Loaf{ .skin = rgb(0xb9643a), .inside = rgb(0xf0a765), .detail = rgb(0xffdcae), .striped = true },
                     .beef => beef,
                     else => salmon,
                 };
+                const raw = switch (self) {
+                    .pork => rgb(0xf39a8f),
+                    .fillet => salmon.inside,
+                    else => fish.inside,
+                };
                 const char = if (self == .sashimi or self == .beef) 0 else @max(0, (cook - 1) * 1.7);
-                const w: f32 = if (self == .fillet or self == .eel) 176 else 112;
-                const h: f32 = if (self == .sashimi) 58 else 72;
+                const w: f32 = if (self == .fillet or self == .eel) 176 else if (self == .pork) 124 else 112;
+                const h: f32 = if (self == .sashimi or self == .pork) 58 else 72;
                 box(-w / 2, -h / 2 + 10, w, h, 0.57, mix(fish.skin, rgb(0x4c2923), char));
-                box(-w / 2, -h / 2, w, h, 0.57, mix(fish.inside, rgb(0x582c21), char));
+                box(-w / 2, -h / 2, w, h, 0.57, mix(mix(raw, fish.inside, cook), rgb(0x582c21), char));
                 for (0..5) |i| {
                     const x: f32 = -w * 0.34 + @as(f32, @floatFromInt(i)) * w * 0.16;
-                    line(x - 7, -h * 0.34, x + 6, h * 0.3, if (self == .eel) 6 else 4, mix(fish.detail, fish.skin, char));
+                    line(x - 7, -h * 0.34, x + 6, h * 0.3, if (self == .eel) 6 else 4, mix(mix(raw, fish.detail, 0.3 + 0.7 * cook), fish.skin, char));
                 }
+            },
+            .baguette => {
+                const crust = mix(mix(rgb(0xf6d9a0), rgb(0xdb8f3d), cook), rgb(0x4c2923), (cook - 1) * 1.7);
+                const crumb = mix(rgb(0xfff4d8), rgb(0x8a5a35), (cook - 1) * 1.7);
+                box(-112, -26, 224, 66, 0.9, mix(crust, rgb(0x6b3420), 0.4));
+                box(-112, -36, 224, 66, 0.9, crust);
+                box(-98, -19, 196, 36, 0.9, crumb);
+                for (0..4) |i| {
+                    const x = @as(f32, @floatFromInt(i)) * 52 - 86;
+                    line(x, -29, x + 20, -25, 5, mix(crust, .white, 0.45));
+                }
+            },
+            .pickles => {
+                for (0..22) |i| {
+                    const n: f32 = @floatFromInt(i);
+                    const d = @sqrt(n / 22) * 40;
+                    const x = @cos(n * 2.4) * d;
+                    const y = @sin(n * 2.4) * d * 0.45;
+                    const lean = 9 * @sin(n * 1.7);
+                    line(x - 17, y + lean, x + 17, y - lean, 6, if (i % 2 == 0) rgb(0xff9238) else rgb(0xfffaf0));
+                }
+            },
+            .banh_mi => {
+                Sprite.baguette.draw(.init(0, 14), 0.86, 0, 1);
+                Sprite.leaf.draw(.init(-58, -4), 0.55, -14, 1);
+                Sprite.pork.draw(.init(-24, 2), 0.55, -10, 1);
+                Sprite.pork.draw(.init(26, 4), 0.55, -10, 1);
+                Sprite.pickles.draw(.init(10, -10), 0.75, 0, 1);
+                Sprite.chili.draw(.init(66, 0), 0.42, 10, 1);
             },
             .chicken, .cutlet => {
                 const w: f32 = if (self == .cutlet) 85 else 56;
