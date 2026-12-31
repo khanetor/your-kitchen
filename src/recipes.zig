@@ -1,4 +1,3 @@
-const rl = @import("raylib");
 const s = @import("steps.zig");
 const art = @import("sprites.zig");
 const rgb = art.rgb;

@@ -27,18 +27,25 @@ var best: [book.len]u8 = @splat(0);
 var page: usize = 0;
 var country_filter: usize = 0;
 var kind_filter: usize = 0;
-var touch_down = false;
-var touch_pos: V = .init(0, 0);
+var starting = false;
 var wait: f32 = 0;
 
 pub fn main() !void {
-    rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_highdpi = !is_web, .window_resizable = !is_web });
+    rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_resizable = !is_web });
     rl.initWindow(width, height, "Your Kitchen");
+    if (!rl.isWindowReady()) {
+        if (is_web) std.os.emscripten.emscripten_run_script("Module.onAbort()");
+        return error.WindowUnavailable;
+    }
     defer rl.closeWindow();
-    try ui.load();
+    ui.load() catch |err| {
+        if (is_web) std.os.emscripten.emscripten_run_script("Module.onAbort()");
+        return err;
+    };
     defer ui.unload();
     rl.setExitKey(.null);
     if (is_web) {
+        std.os.emscripten.emscripten_run_script("document.getElementById('status').remove()");
         std.os.emscripten.emscripten_set_main_loop(&frame, 0, 1);
     } else {
         rl.setWindowMinSize(640, 360);
@@ -84,18 +91,6 @@ fn frame() callconv(.c) void {
 }
 
 fn readInput(offset: V, zoom: f32) s.Input {
-    const touch = rl.getTouchPointCount() > 0;
-    if (touch or touch_down) {
-        if (touch) touch_pos = rl.getTouchPosition(0);
-        const input = s.Input{
-            .pos = touch_pos.subtract(offset).scale(1 / zoom),
-            .down = touch,
-            .pressed = touch and !touch_down,
-            .released = !touch and touch_down,
-        };
-        touch_down = touch;
-        return input;
-    }
     return .{
         .pos = rl.getMousePosition().subtract(offset).scale(1 / zoom),
         .down = rl.isMouseButtonDown(.left),
@@ -214,6 +209,7 @@ fn start(index: usize) void {
 
 fn prepare() void {
     step = book[chosen].steps[course].step;
+    starting = false;
     screen = .ready;
 }
 
@@ -245,7 +241,8 @@ fn drawKitchen(in: s.Input) void {
     ui.middle(recipe.steps[course].title, 640, 43, 46, ui.ink);
     var buf: [40]u8 = undefined;
     ui.middle(ui.format(&buf, "STEP {d} / {d}", .{ course + 1, recipe.steps.len }), 1125, 32, 25, ui.ink);
-    ui.bar(.init(1048, 76, 154, 12), @as(f32, @floatFromInt(course)) / @as(f32, @floatFromInt(recipe.steps.len)), ui.teal);
+    const finished = course + @intFromBool(screen == .scored);
+    ui.bar(.init(1048, 76, 154, 12), @as(f32, @floatFromInt(finished)) / @as(f32, @floatFromInt(recipe.steps.len)), ui.teal);
     if (button(back, "< Book", in, false)) {
         screen = .book;
         return;
@@ -257,7 +254,9 @@ fn drawKitchen(in: s.Input) void {
     }
     if (screen == .ready) {
         ui.middle(station.hint(step), 640, 610, 26, ui.ink);
-        if (button(action, "Start step  >", in, true) or rl.isKeyPressed(.enter)) screen = .cooking;
+        if (button(action, "Start step  >", in, true)) starting = true;
+        if ((starting and in.released and rl.checkCollisionPointRec(in.pos, action)) or rl.isKeyPressed(.enter)) screen = .cooking;
+        if (!in.down) starting = false;
         return;
     }
 
@@ -282,7 +281,7 @@ fn percent(score: f32) u32 {
 
 fn stars() u8 {
     const score = total / @as(f32, @floatFromInt(book[chosen].steps.len));
-    return if (score >= 0.9) 3 else if (score >= 0.6) 2 else 1;
+    return s.stars(score);
 }
 
 fn drawServed(in: s.Input) void {

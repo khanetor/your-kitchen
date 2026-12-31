@@ -30,7 +30,15 @@ pub fn build(b: *std.Build) !void {
             .install_dir = .{ .custom = "web" },
             .out_file_name = "index.html",
         });
+        if (builtin.os.tag == .windows) {
+            for (emcc.dependencies.items) |dep| {
+                const run = dep.cast(std.Build.Step.Run) orelse continue;
+                run.argv.items[0].lazy_path.lazy_path = try emsdk.path(b, "upstream/emscripten/emcc.bat");
+            }
+        }
         b.getInstallStep().dependOn(emcc);
+        b.installFile("LICENSE", "web/LICENSE");
+        b.installFile("src/assets/Baloo2-OFL.txt", "web/Baloo2-OFL.txt");
 
         const emrun = try emsdk.emrunStep(b, b.graph.path(.install_prefix, "web/index.html"), &.{});
         emrun.dependOn(emcc);

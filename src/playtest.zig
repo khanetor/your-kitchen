@@ -80,7 +80,7 @@ test "play through every recipe and earn three stars" {
             try expect(score >= 0.9 and score <= 1);
             total += score;
         }
-        try expect(total / @as(f32, @floatFromInt(recipe.steps.len)) >= 0.9);
+        try std.testing.expectEqual(@as(u8, 3), s.stars(total / @as(f32, @floatFromInt(recipe.steps.len))));
     }
 }
 
@@ -115,9 +115,40 @@ test "blender overheating loses points but can recover" {
 test "a far-off plating drop can be retried" {
     var step = s.Step{ .plate = .{ .vessel = .plate, .items = &.{.{ .food = .rice }} } };
     step.update(tap(s.Plate.tray), dt);
-    step.update(.{ .released = true, .pos = .init(40, 100) }, dt);
+    step.update(.{ .released = true, .pos = s.center.add(.init(150, 0)) }, dt);
     try expect(step.score() == null);
     for (0..60) |_| step.update(.{}, dt);
     for (0..3) |i| move(&step, i);
     try std.testing.expectEqual(@as(?f32, 1), step.score());
+}
+
+test "a knife swipe can end on release" {
+    var step = s.Step{ .chop = .{ .food = art.salmon, .cuts = 1 } };
+    step.update(tap(step.chop.guide(0, 0)), dt);
+    step.update(.{ .pos = step.chop.guide(0, 1), .released = true }, dt);
+    try std.testing.expectEqual(@as(?f32, 1), step.score());
+}
+
+test "coating counts only movement inside a tray and recovers offscreen drops" {
+    var step = s.Step{ .coat = .{ .food = .cutlet, .trays = &.{
+        .{ .name = "Flour", .color = .white }, .{ .name = "Panko", .color = .orange },
+    } } };
+    const first = step.coat.trayPosition(0);
+    try expect(first.distance(step.coat.trayPosition(1)) >= s.Coat.tray_size.x);
+    step.update(tap(s.Coat.rest), dt);
+    step.update(drag(first), dt);
+    try std.testing.expectEqual(@as(f32, 0), step.coat.cover);
+    step.update(drag(first.add(.init(60, 0))), dt);
+    try expect(step.coat.cover > 0);
+    step.update(drag(.init(-180, 200)), dt);
+    step.update(.{ .released = true, .pos = .init(-180, 200) }, dt);
+    try std.testing.expectEqual(s.Coat.rest, step.coat.pos);
+    try expect(step.coat.cover > 0);
+}
+
+test "star rating boundaries" {
+    try std.testing.expectEqual(@as(u8, 1), s.stars(0.59));
+    try std.testing.expectEqual(@as(u8, 2), s.stars(0.6));
+    try std.testing.expectEqual(@as(u8, 2), s.stars(0.89));
+    try std.testing.expectEqual(@as(u8, 3), s.stars(0.9));
 }

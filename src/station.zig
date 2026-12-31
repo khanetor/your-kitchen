@@ -173,6 +173,9 @@ fn marinate(v: s.Marinate) void {
         const a = @as(f32, @floatFromInt(i)) * 0.5236;
         dot(pos.x + @sin(a) * 68, pos.y - @cos(a) * 68, 4, ui.muted);
     }
+    const mark = v.minutes / 60 * 6.28318;
+    const half = s.Marinate.tolerance * 6;
+    rl.drawRing(pos, 72, 81, mark * 57.29578 - 90 - half, mark * 57.29578 - 90 + half, 18, ui.green);
     const angle = v.time / 60 * 6.28318;
     line(pos.x, pos.y, pos.x + @sin(angle) * 58, pos.y - @cos(angle) * 58, 7, ui.pink);
     dot(pos.x, pos.y, 10, ui.ink);
@@ -218,7 +221,6 @@ fn heat(v: s.Heat) void {
     const surface = switch (v.look) {
         .broth => rgb(0xce7849),
         .noodles => rgb(0xe3c996),
-        .rice => rgb(0xe6e0cb),
         .curry => rgb(0xb66a37),
     };
     box(365, 408, 550, 106, 0.3, rgb(0x59696b));
@@ -233,7 +235,7 @@ fn heat(v: s.Heat) void {
     if (v.heat > 0.25) fx.steam(.init(c.x, c.y - 44), 170, v.heat * 18);
     ui.middle("TEMPERATURE", c.x, 535, 22, ui.ink);
     ui.meter(.init(445, 574, 390, 16), v.heat, v.zone, s.Heat.half_zone);
-    ui.text("SIMMERED", 944, 367, 22, ui.ink);
+    ui.text(if (v.look == .noodles) "BOILED" else "SIMMERED", 944, 367, 22, ui.ink);
     ui.bar(.init(944, 402, 165, 14), v.held / v.seconds, ui.teal);
 }
 
@@ -298,7 +300,7 @@ fn brush(v: s.Brush, input: s.Input, active: bool) void {
     const w = s.Brush.size.x;
     const h = s.Brush.size.y;
     box(c.x - w / 2, c.y - h / 2 + 9, w, h, 0.2, rgb(0xa9573d));
-    box(c.x - w / 2, c.y - h / 2, w, h, 0.2, rgb(0xf19a77));
+    box(c.x - w / 2, c.y - h / 2, w, h, 0.2, if (v.food == .eel) rgb(0xc9764c) else rgb(0xf19a77));
     for (v.wet, 0..) |wet, i| {
         const p = s.Brush.cell(i);
         if (wet) {
@@ -392,13 +394,13 @@ pub fn plating(v: s.Plate, interactive: bool) void {
             box(c.x - 236, c.y - 129, 472, 258, 0.18, tone);
             box(c.x - 218, c.y - 111, 436, 222, 0.14, art.mix(tone, .white, 0.12));
         },
-        .glass, .blender => {
+        .glass => {
             oval(c.x, c.y + 90, 192, 58, rgb(0xd9a980));
             oval(c.x, c.y + 83, 192, 58, rgb(0xefc49c));
             oval(c.x, c.y + 81, 164, 46, rgb(0xffd7ae));
         },
     }
-    for (v.items[0..v.i], v.placed[0..v.i]) |item, p| item.food.draw(c.add(p), item.scale, item.turn, item.cook);
+    for (v.items[0..v.i], v.placed[0..v.i]) |item, p| item.food.draw(c.add(p), item.scale, item.turn, 1);
     if (!interactive or v.i == v.items.len) return;
     const item = v.items[v.i];
     const target = c.add(.init(item.x, item.y));
@@ -411,7 +413,7 @@ pub fn plating(v: s.Plate, interactive: bool) void {
     oval(tray.x, tray.y + 9, 109, 71, rgb(0xbd805f));
     oval(tray.x, tray.y, 109, 71, ui.paper);
     ui.middle("INGREDIENT", tray.x, tray.y + 79, 21, ui.muted);
-    item.food.draw(v.pos, @min(1.1, item.scale), item.turn, item.cook);
+    item.food.draw(v.pos, @min(1.1, item.scale), item.turn, 1);
     var buf: [48]u8 = undefined;
     progress(ui.format(&buf, "{d} / {d} plated", .{ v.i, v.items.len }), @as(f32, @floatFromInt(v.i)) / @as(f32, @floatFromInt(v.items.len)), ui.teal);
 }

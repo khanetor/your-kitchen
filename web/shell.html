@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8">
     <title>Your Kitchen</title>
+    <link rel="icon" href="data:,">
     <meta name="description" content="Cook dishes from around the world, one step at a time.">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
@@ -16,13 +17,30 @@
     <canvas id="canvas" tabindex="0" aria-label="Your Kitchen cooking game" oncontextmenu="event.preventDefault()"></canvas>
     <div id="status" role="status">Heating up the stove…</div>
     <script>
-      const status = document.getElementById("status");
+      const loading = document.getElementById("status");
+      const canvas = document.getElementById("canvas");
+      let mouse = null;
+      canvas.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "mouse" || event.button !== 0) return;
+        mouse = event.pointerId;
+        canvas.setPointerCapture(mouse);
+      });
+      canvas.addEventListener("mouseup", (event) => {
+        if (event.button === 0) mouse = null;
+      });
+      function releaseMouse() {
+        if (mouse === null) return;
+        if (canvas.hasPointerCapture(mouse)) canvas.releasePointerCapture(mouse);
+        mouse = null;
+        canvas.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
+      }
+      canvas.addEventListener("pointercancel", releaseMouse);
+      window.addEventListener("blur", releaseMouse);
       var Module = {
-        canvas: document.getElementById("canvas"),
-        onRuntimeInitialized() { status.remove(); },
+        canvas,
         onAbort() {
-          status.textContent = "Your Kitchen could not start. Please reload, or try a browser with WebGL.";
-          document.body.append(status);
+          loading.textContent = "Your Kitchen could not start. Please reload, or try a browser with WebGL.";
+          document.body.append(loading);
         },
       };
     </script>

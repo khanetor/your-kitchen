@@ -27,6 +27,10 @@ fn approach(value: f32, target: f32, step: f32) f32 {
     return if (value < target) @min(value + step, target) else @max(value - step, target);
 }
 
+pub fn stars(score: f32) u8 {
+    return if (score >= 0.9) 3 else if (score >= 0.6) 2 else 1;
+}
+
 pub const Step = union(enum) {
     chop: Chop,
     pour: Pour,
@@ -83,7 +87,7 @@ pub const Chop = struct {
         if (self.score != null) return;
         defer self.last = if (in.down) in.pos else null;
         const last = self.last orelse return;
-        if (!in.down) return;
+        if (!in.down and !in.released) return;
 
         const from = self.along(last);
         const to = @min(self.along(in.pos), 1);
@@ -236,7 +240,7 @@ pub const Heat = struct {
     elapsed: f32 = 0,
     score: ?f32 = null,
 
-    pub const Look = enum { broth, noodles, rice, curry };
+    pub const Look = enum { broth, noodles, curry };
     pub const half_zone = 0.13;
 
     pub fn inZone(self: Heat) bool {
@@ -300,7 +304,6 @@ pub const Fry = struct {
         for (self.pieces[0..self.count], 0..) |*piece, i| {
             piece.flip = @max(0, piece.flip - dt * 2.5);
             if (piece.out) continue;
-            // Each piece cooks a little slower than the one before, so they are never ready together.
             piece.cook += dt / (self.seconds * (1 + 0.28 * @as(f32, @floatFromInt(i))));
             if (tapped != i and piece.cook < burnt) continue;
 
@@ -351,7 +354,7 @@ pub const Coat = struct {
 
     /// Trays are laid out shuffled, so the order has to be read, not guessed.
     pub fn trayPosition(self: Coat, i: usize) V {
-        const slot: f32 = @floatFromInt((i * 2 + 1) % self.trays.len);
+        const slot: f32 = @floatFromInt((i + 1) % self.trays.len);
         const middle = @as(f32, @floatFromInt(self.trays.len - 1)) / 2;
         return .{ .x = center.x + (slot - middle) * 310, .y = 265 };
     }
@@ -359,8 +362,13 @@ pub const Coat = struct {
     pub fn update(self: *Coat, in: Input, _: f32) void {
         if (self.score != null) return;
         if (in.pressed and in.pos.distance(self.pos) < 110) self.held = true;
-        if (!in.down) self.held = false;
         if (!self.held) return;
+        if (!in.down) {
+            self.held = false;
+            if (self.trayAt(self.pos) == null) self.pos = rest;
+            self.over = null;
+            return;
+        }
 
         const moved = in.pos.distance(self.pos);
         self.pos = in.pos;
@@ -368,7 +376,7 @@ pub const Coat = struct {
         defer self.over = over;
         const tray = over orelse return;
         if (tray > self.next and self.over != over) self.mistakes += 1;
-        if (tray != self.next) return;
+        if (tray != self.next or self.over != over) return;
 
         self.cover += moved / 700;
         if (self.cover < 1) return;
@@ -419,7 +427,7 @@ pub const Brush = struct {
         if (self.score != null) return;
         defer self.last = if (in.down) in.pos else null;
         const last = self.last orelse return;
-        if (!in.down) return;
+        if (!in.down and !in.released) return;
 
         for (&self.wet, 0..) |*wet, i| {
             if (rl.checkCollisionCircleLine(cell(i), radius, last, in.pos)) wet.* = true;
@@ -508,7 +516,7 @@ pub const Skim = struct {
                 self.left -= 1;
             }
         }
-        if ((self.left == 0 and self.ladle == 0) or self.time == 0)
+        if (self.left == 0 or self.time == 0)
             self.score = @as(f32, @floatFromInt(count - self.left)) / count;
     }
 };
@@ -556,8 +564,8 @@ pub const Plate = struct {
     total: f32 = 0,
     score: ?f32 = null,
 
-    pub const Vessel = enum { plate, slate, bowl, box, glass, blender };
-    pub const Item = struct { food: Sprite, x: f32 = 0, y: f32 = 0, scale: f32 = 1, turn: f32 = 0, cook: f32 = 1 };
+    pub const Vessel = enum { plate, slate, bowl, box, glass };
+    pub const Item = struct { food: Sprite, x: f32 = 0, y: f32 = 0, scale: f32 = 1, turn: f32 = 0 };
     pub const max_items = 12;
     pub const tray: V = .{ .x = 1085, .y = 350 };
 
@@ -576,9 +584,10 @@ pub const Plate = struct {
         const item = self.items[self.i];
         const spot = self.pos.subtract(center);
         const off = spot.distance(.{ .x = item.x, .y = item.y });
-        if (off > 190) return;
+        const points = grade(off, 16, 90);
+        if (points == 0) return;
         self.placed[self.i] = spot;
-        self.total += grade(off, 16, 90);
+        self.total += points;
         fx.burst(self.pos, .init(255, 236, 150, 255), 10);
         self.i += 1;
         self.pos = tray;
